@@ -1,6 +1,7 @@
 # Hawthorne Memorial Institute benchmark contract
 
-The three primary programs simulate 100,000 participants and 100,000 chairs.
+Each contender simulates 100,000 participants and 100,000 chairs at both
+`--threads 1` and `--threads 8`.
 All state uses signed 32-bit integer coordinates in `[0,4095]`; there is no
 floating-point gameplay. The fixed seed is `0x484D494D43483101`. Initialization
 uses SplitMix64 (the standard increment, xor-shift, and multiply constants),
@@ -41,26 +42,42 @@ bytes for revision, tick, RNG state, then all participant fields in this order:
 possess_until,possessed_by`; chair fields follow in this order:
 `x,y,vx,vy,occupant,reserved_by,haunted_by,active,reserve_until`.
 The runner checks every revision's final measured digest across contenders and
-checks V8 replay digests independently.
+both thread counts, and checks V8 replay digests independently.
 
-The DOD Rust executable is SoA. Bevy stores the same full participant/chair
-state in ECS components, extracts it through queries into the shared SoA tick
-kernel, then applies it back through queries; the apply systems are scheduled
-in parallel. Aibou schedules each simulation tick through a reusable
-`JobGraph`, advances its `FrameScheduler`, and registers participant lifetimes
-with `EntityWorld`.
+Disjoint chair movement, per-participant movement and candidate-score
+preparation, and ghost intent calculation run in parallel ranges. Participant
+seating, reservation, steal, haunt-claim, and possession conflict resolution
+stay in ascending-ID order. Movement preparation records possible moves for
+all participants and commits each only when its deterministic decision step
+runs; score preparation is reused only while its partner-seat snapshot is still
+current. This preserves the case where an earlier participant ejects or seats
+a later participant.
+
+The DOD Rust executable is SoA and uses a Rayon pool with the requested thread
+count. Bevy stores the same full participant/chair state in ECS components,
+extracts it into the shared SoA tick kernel, then applies it through parallel
+ECS queries on a configured Bevy task pool; the kernel's independent ranges
+use a same-sized Rayon pool. Aibou advances `FrameScheduler`, uses
+`JobScheduler(workers)` and a reusable `JobGraph` for tick preparation, and
+dispatches independent ranges with `DispatchParallelFor`; its `EntityWorld`
+owns participant lifetimes.
 
 Timings include the post-tick digest. The PowerShell runner executes contenders
-serially, verifies Windows reports `BatteryStatus.PowerOnline=True`, and writes
-the V8 scorecard and all-revision digest parity to `RESULTS.md`. Binary size is
+serially at each thread count, verifies Windows reports
+`BatteryStatus.PowerOnline=True`, and writes both scorecards and all-revision
+digest parity to `RESULTS.md`. Binary size is
 the main executable/module (not shared framework/runtime files); cold startup
 is a separate `--startup-probe` process launch. LOC excludes blank and
 comment-only lines.
 
-From this directory, `dotnet run --project .\csharp-aibou\MusicalChairs.Aibou.csproj -c Release`
-runs CoreCLR, and
-`dotnet publish .\csharp-aibou\MusicalChairs.Aibou.csproj -c Release -r win-arm64 -p:PublishAot=true`
-publishes NativeAOT. Run `.\run-matrix.ps1` to build and run all primary
-contenders serially. To include the minimal standalone C# build, pass a .NET
-11-compatible compiler, for example:
-`.\run-matrix.ps1 -CsharpcExe 'C:\Program Files\dotnet\sdk\11.0.101\Roslyn\bincore\csc.exe'`.
+From this directory, `dotnet run --project .\csharp-aibou\MusicalChairs.Aibou.csproj -c Release -- --threads 8`
+runs Aibou on CoreCLR. `dotnet publish .\csharp-aibou\MusicalChairs.Aibou.csproj
+-c Release -r win-arm64 -p:PublishAot=true` publishes NativeAOT.
+`run-matrix.ps1` builds the real Aibou project and compiles its resulting
+`MusicalChairs.Aibou.dll` through csharpc, then separately compiles the raw C#
+control from `csharpc\Program.cs` and `csharp-aibou\Simulation.cs`. The default
+compiler is the LLVM 20 `win-arm64` build at
+`D:\oss\tools\llvm-mingw\release\csharpc-0.2.0-alpha-win-arm64\csharpc.exe`;
+pass `-CsharpcExe` to select another compiler. The runner requires verified AC
+power and runs all contenders serially at each thread count before writing the
+two scorecards.

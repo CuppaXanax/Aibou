@@ -17,7 +17,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-        if (args.Length != 0 && args[0] == "--startup-probe")
+        if (Array.IndexOf(args, "--startup-probe") >= 0)
         {
             Console.WriteLine("STARTUP_OK");
             return 0;
@@ -25,9 +25,10 @@ internal static class Program
 
         try
         {
+            int threads = ReadThreads(args);
             for (int version = 1; version <= 8; version++)
             {
-                RunVersion(version);
+                RunVersion(version, threads);
             }
             return 0;
         }
@@ -38,9 +39,34 @@ internal static class Program
         }
     }
 
-    private static void RunVersion(int version)
+    private static int ReadThreads(string[] args)
     {
-        var simulation = new Simulation(ParticipantCount, version, Seed);
+        int index = Array.IndexOf(args, "--threads");
+        if (index < 0)
+        {
+            return 1;
+        }
+        if (index + 1 >= args.Length ||
+            !int.TryParse(args[index + 1], NumberStyles.None, CultureInfo.InvariantCulture, out int threads) ||
+            threads < 1)
+        {
+            throw new ArgumentException("--threads must be a positive integer.");
+        }
+        return threads;
+    }
+
+    private static ParallelRange CreateParallelRange(JobScheduler scheduler, int threads)
+    {
+        return (count, body) => scheduler.Complete(scheduler.DispatchParallelFor(
+            count, Math.Max(1, count / (threads * 4)),
+            (start, end, _) => body(start, end), adaptiveInlineThreshold: 1));
+    }
+
+    private static void RunVersion(int version, int threads)
+    {
+        using var scheduler = new JobScheduler(threads - 1);
+        ParallelRange parallelRange = CreateParallelRange(scheduler, threads);
+        var simulation = new Simulation(ParticipantCount, version, Seed, parallelRange);
         using var world = new EntityWorld(ParticipantCount + 1);
         for (int i = 0; i < ParticipantCount; i++)
         {
@@ -48,16 +74,16 @@ internal static class Program
             simulation.EntitySerials[i] = lifetime.Serial;
         }
 
-        using var scheduler = new JobScheduler(0);
         using var frames = new FrameScheduler();
         var graphBuilder = new JobGraphBuilder();
-        graphBuilder.Add(simulation.Tick);
+        graphBuilder.Add(simulation.PrepareTick);
         JobGraph graph = graphBuilder.Compile();
 
         for (int i = 0; i < WarmupTicks; i++)
         {
             frames.StepFixed();
             scheduler.Complete(scheduler.Execute(graph));
+            simulation.ProcessTick();
         }
 
         double[] samples = new double[MeasuredTicks];
@@ -69,6 +95,7 @@ internal static class Program
             long started = Stopwatch.GetTimestamp();
             frames.StepFixed();
             scheduler.Complete(scheduler.Execute(graph));
+            simulation.ProcessTick();
             checksum = simulation.Digest();
             long elapsed = Stopwatch.GetTimestamp() - started;
             allocationBytes += GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;

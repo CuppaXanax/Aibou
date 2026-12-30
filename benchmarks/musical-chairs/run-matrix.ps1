@@ -1,5 +1,5 @@
 param(
-    [string]$CsharpcExe
+    [string]$CsharpcExe = 'D:\oss\tools\llvm-mingw\release\csharpc-0.2.0-alpha-win-arm64\csharpc.exe'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -73,14 +73,19 @@ function Invoke-Contender {
         [string]$Name,
         [string]$File,
         [string[]]$PrefixArguments,
-        [string]$BinaryPath
+        [string]$BinaryPath,
+        [int]$Threads
     )
-    Write-Host "`n=== $Name ==="
-    $startup = Invoke-Captured $File (@($PrefixArguments) + @('--startup-probe'))
+    Assert-ACPower
+    Write-Host "`n=== $Name (--threads $Threads) ==="
+    $threadArguments = @('--threads', [string]$Threads)
+    $startup = Invoke-Captured $File (@($PrefixArguments) + $threadArguments + @('--startup-probe'))
     if (($startup.Output -join "`n") -notmatch 'STARTUP_OK') {
         throw "$Name startup probe failed."
     }
-    $full = Invoke-Captured $File $PrefixArguments
+    Assert-ACPower
+    $full = Invoke-Captured $File (@($PrefixArguments) + $threadArguments)
+    Assert-ACPower
     $rows = Get-Results $Name $full.Output
     $binary = Get-Item $BinaryPath
     [pscustomobject]@{
@@ -117,13 +122,43 @@ function Compile-Csharpc {
     }
     $outputDirectory = Join-Path $root 'csharpc\bin'
     New-Item -ItemType Directory -Force $outputDirectory | Out-Null
-    $outputExe = Join-Path $outputDirectory 'MusicalChairs.Csharpc.exe'
+    $llvmBin = 'D:\oss\tools\llvm-mingw\llvm-mingw-20250709-ucrt-aarch64\bin'
+    if (-not (Test-Path (Join-Path $llvmBin 'clang.exe'))) {
+        throw "LLVM-MinGW clang.exe not found under $llvmBin"
+    }
+    $env:PATH = "$llvmBin;$env:PATH"
+    $env:CSHARPC_CC = Join-Path $llvmBin 'clang.exe'
+
+    $aibouDll = Join-Path $csOutput 'MusicalChairs.Aibou.dll'
+    $aibouOutput = Join-Path $outputDirectory 'MusicalChairs.Aibou.Native.exe'
+    $aibouLogs = @(& $Compiler $aibouDll '-O2' '-o' $aibouOutput 2>&1)
+    $aibouExitCode = $LASTEXITCODE
+    $aibouStatus = 'Compiled actual MusicalChairs.Aibou.dll with csharpc -O2.'
+    $aibouWarnings = @($aibouLogs | Where-Object { [string]$_ -match 'warning CS' })
+    if ($aibouExitCode -eq 0 -and $aibouWarnings.Count -gt 0) {
+        $aibouStatus += ' ' + (($aibouWarnings | ForEach-Object { [string]$_ }) -join ' ')
+    }
+    if ($aibouExitCode -ne 0) {
+        $llvmDiagnostics = @($aibouLogs | Where-Object { [string]$_ -match 'CSLLVM0001' })
+        if ($llvmDiagnostics.Count -gt 0) {
+            Write-Host 'Aibou csharpc LLVM diagnostics:'
+            $llvmDiagnostics | ForEach-Object { Write-Host ([string]$_) }
+        }
+        $compilerDiagnostics = @($aibouLogs | Where-Object { [string]$_ -match 'error CS|csharpc: error' })
+        $aibouStatus = "FAILED (exit $aibouExitCode): " + (($compilerDiagnostics | ForEach-Object { [string]$_ }) -join ' ')
+        if ($compilerDiagnostics.Count -eq 0) {
+            $aibouStatus = "FAILED (exit $aibouExitCode): " + (($aibouLogs | ForEach-Object { [string]$_ }) -join ' ')
+        }
+        Write-Host "Aibou csharpc status: $aibouStatus"
+    }
+
+    $rawOutput = Join-Path $outputDirectory 'MusicalChairs.RawCsharp.exe'
     $sourceFiles = @(
         (Join-Path $root 'csharpc\Program.cs'),
         (Join-Path $root 'csharp-aibou\Simulation.cs')
     )
-    Invoke-Checked $Compiler ($sourceFiles + @('-O2', '-o', $outputExe)) | Out-Null
-    return $outputExe
+    Invoke-Checked $Compiler ($sourceFiles + @('-O2', '-o', $rawOutput)) | Out-Null
+    return [pscustomobject]@{ Aibou = $(if ($aibouExitCode -eq 0) { $aibouOutput } else { $null }); Raw = $rawOutput; AibouStatus = $aibouStatus }
 }
 
 function Get-BinaryMegabytes {
@@ -131,11 +166,14 @@ function Get-BinaryMegabytes {
     return $Bytes / 1MB
 }
 
-$batteryStatus = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue)
-$acVerified = $batteryStatus.Count -gt 0 -and @($batteryStatus | Where-Object { $_.PowerOnline -eq $true }).Count -gt 0
-if (-not $acVerified) {
-    throw 'AC power is not verified (Windows BatteryStatus.PowerOnline is not true); refusing to report benchmark timings.'
+function Assert-ACPower {
+    $status = @(Get-CimInstance -Namespace root\wmi -ClassName BatteryStatus -ErrorAction SilentlyContinue)
+    if ($status.Count -eq 0 -or @($status | Where-Object { $_.PowerOnline -eq $true }).Count -eq 0) {
+        throw 'AC power is not verified (Windows BatteryStatus.PowerOnline is not true); refusing to report benchmark timings.'
+    }
 }
+
+Assert-ACPower
 $powerNote = 'Windows BatteryStatus.PowerOnline=True'
 
 $env:DOTNET_TieredCompilation = '1'
@@ -171,100 +209,122 @@ Invoke-Checked 'dotnet' @('publish', $csproj, '-c', 'Release', '-r', 'win-arm64'
 Invoke-Checked 'cargo' @('build', '--release', '--manifest-path', $dodManifest)
 Invoke-Checked 'cargo' @('build', '--release', '--manifest-path', $bevyManifest)
 
-$contenders = [Collections.Generic.List[object]]::new()
+$compiledCsharpc = Compile-Csharpc $CsharpcExe
+$definitions = [Collections.Generic.List[object]]::new()
 $coreDll = Join-Path $csOutput 'MusicalChairs.Aibou.dll'
-$contenders.Add((Invoke-Contender 'Aibou CoreCLR' 'dotnet' @($coreDll) $coreDll))
-$contenders.Add((Invoke-Contender 'Aibou NativeAOT' $aotOutput @() $aotOutput))
-$contenders.Add((Invoke-Contender 'Rust DOD' $dodExe @() $dodExe))
-$contenders.Add((Invoke-Contender 'Rust Bevy ECS' $bevyExe @() $bevyExe))
-
-if (-not [string]::IsNullOrWhiteSpace($CsharpcExe)) {
-    $csharpcNative = Compile-Csharpc $CsharpcExe
-    $contenders.Add((Invoke-Contender 'C# csharpc (LLVM 20)' $csharpcNative @() $csharpcNative))
+$definitions.Add([pscustomobject]@{ Name = 'Aibou CoreCLR'; File = 'dotnet'; Prefix = @($coreDll); Binary = $coreDll })
+$definitions.Add([pscustomobject]@{ Name = 'Aibou NativeAOT'; File = $aotOutput; Prefix = @(); Binary = $aotOutput })
+if ($null -ne $compiledCsharpc.Aibou) {
+    $definitions.Add([pscustomobject]@{ Name = 'Aibou csharpc (LLVM 20)'; File = $compiledCsharpc.Aibou; Prefix = @(); Binary = $compiledCsharpc.Aibou })
 }
+$definitions.Add([pscustomobject]@{ Name = 'Raw C# csharpc (LLVM 20)'; File = $compiledCsharpc.Raw; Prefix = @(); Binary = $compiledCsharpc.Raw })
+$definitions.Add([pscustomobject]@{ Name = 'Rust DOD'; File = $dodExe; Prefix = @(); Binary = $dodExe })
+$definitions.Add([pscustomobject]@{ Name = 'Rust Bevy ECS'; File = $bevyExe; Prefix = @(); Binary = $bevyExe })
 
 $locs = @{
     'Aibou CoreCLR' = Get-Loc @((Join-Path $root 'csharp-aibou\Program.cs'), (Join-Path $root 'csharp-aibou\Simulation.cs'))
     'Aibou NativeAOT' = Get-Loc @((Join-Path $root 'csharp-aibou\Program.cs'), (Join-Path $root 'csharp-aibou\Simulation.cs'))
+    'Aibou csharpc (LLVM 20)' = Get-Loc @((Join-Path $root 'csharp-aibou\Program.cs'), (Join-Path $root 'csharp-aibou\Simulation.cs'))
+    'Raw C# csharpc (LLVM 20)' = Get-Loc @((Join-Path $root 'csharpc\Program.cs'), (Join-Path $root 'csharp-aibou\Simulation.cs'))
     'Rust DOD' = Get-Loc @((Join-Path $root 'rust-dod\src\main.rs'))
     'Rust Bevy ECS' = Get-Loc @((Join-Path $root 'rust-bevy\src\main.rs'), (Join-Path $root 'rust-dod\src\main.rs'))
-    'C# csharpc (LLVM 20)' = Get-Loc @((Join-Path $root 'csharpc\Program.cs'), (Join-Path $root 'csharp-aibou\Simulation.cs'))
 }
-foreach ($contender in $contenders) {
-    $contender.Loc = $locs[$contender.Name]
+$threadRuns = @{}
+foreach ($threads in @(1, 8)) {
+    $rowsForThreads = [Collections.Generic.List[object]]::new()
+    foreach ($definition in $definitions) {
+        $contender = Invoke-Contender $definition.Name $definition.File $definition.Prefix $definition.Binary $threads
+        $contender.Loc = $locs[$contender.Name]
+        $rowsForThreads.Add($contender)
+    }
+    $threadRuns[$threads] = $rowsForThreads.ToArray()
 }
 
-foreach ($version in 1..8) {
-    $digests = @(
-        foreach ($contender in $contenders) {
-            ($contender.Rows | Where-Object Version -eq $version).Checksum
+$expectedDigests = @(
+    '5DDF00057C6E9F02', '1FC34DFD737DB437', '96F9C69BB9B8F8E1', '558384E9CD2B27EE',
+    'DEF04F4692893444', 'FB8045512357077B', 'D68DC125CB29FE02', '1AE6DDAA3C17871D'
+)
+foreach ($threads in @(1, 8)) {
+    foreach ($version in 1..8) {
+        $digests = @($threadRuns[$threads] | ForEach-Object {
+            ($_.Rows | Where-Object Version -eq $version).Checksum
+        } | Select-Object -Unique)
+        if ($digests.Count -ne 1 -or $digests[0] -ne $expectedDigests[$version - 1]) {
+            throw "V$version digest mismatch at $threads thread(s): $($digests -join ', ')"
         }
-    ) | Select-Object -Unique
-    if ($digests.Count -ne 1) {
-        throw "V$version digest mismatch: $($digests -join ', ')"
+    }
+    $replays = @($threadRuns[$threads] | ForEach-Object {
+        ($_.Rows | Where-Object Version -eq 8).Replay
+    } | Select-Object -Unique)
+    if ($replays.Count -ne 1 -or $replays[0] -ne $expectedDigests[7]) {
+        throw "V8 rollback replay digest mismatch at $threads thread(s): $($replays -join ', ')"
     }
 }
-$v8Replays = @(
-    foreach ($contender in $contenders) {
-        ($contender.Rows | Where-Object Version -eq 8).Replay
-    }
-) | Select-Object -Unique
-if ($v8Replays.Count -ne 1 -or $v8Replays[0] -eq '0000000000000000') {
-    throw "V8 replay digest mismatch: $($v8Replays -join ', ')"
-}
-foreach ($contender in $contenders) {
-    $v8 = $contender.Rows | Where-Object Version -eq 8
-    if ($v8.Checksum -ne ($contenders[0].Rows | Where-Object Version -eq 8).Checksum) {
-        throw "V8 final checksum mismatch for $($contender.Name)."
+for ($version = 1; $version -le 8; $version++) {
+    $single = @($threadRuns[1] | ForEach-Object { ($_.Rows | Where-Object Version -eq $version).Checksum } | Select-Object -Unique)
+    $multi = @($threadRuns[8] | ForEach-Object { ($_.Rows | Where-Object Version -eq $version).Checksum } | Select-Object -Unique)
+    if ($single.Count -ne 1 -or $multi.Count -ne 1 -or $single[0] -ne $multi[0]) {
+        throw "V$version cross-thread digest mismatch: 1-thread=$($single -join ', ') 8-thread=$($multi -join ', ')"
     }
 }
 
-$scoreRows = [Collections.Generic.List[string]]::new()
-$scoreRows.Add('| Contender | p50 tick (ms) | p99 tick (ms) | Throughput (ticks/s) | Peak RSS (MB) | Managed alloc/tick (B) | Binary (MB) | Cold startup (ms) | Gameplay LOC | V8 digest |')
-$scoreRows.Add('|---|---:|---:|---:|---:|---:|---:|---:|---:|---|')
-foreach ($contender in $contenders) {
-    $v8 = $contender.Rows | Where-Object Version -eq 8
-    $alloc = if ($contender.Name -like 'Aibou*' -or $contender.Name -eq 'C# standalone') {
-        $v8.Alloc.ToString('F2', $script:Invariant)
-    } else { 'n/a' }
-    $scoreRows.Add(('| {0} | {1:F3} | {2:F3} | {3:F2} | {4:F2} | {5} | {6:F2} | {7:F2} | {8} | `{9}` |' -f
-        $contender.Name, $v8.P50, $v8.P99, $v8.Tps, $v8.Rss, $alloc,
-        (Get-BinaryMegabytes $contender.BinaryBytes), $contender.StartupMs, $contender.Loc, $v8.Checksum))
+$scoreRows = @{}
+foreach ($threads in @(1, 8)) {
+    $rows = [Collections.Generic.List[string]]::new()
+    $rows.Add('| Contender | p50 tick (ms) | p99 tick (ms) | Throughput (ticks/s) | Peak RSS (MB) | Managed alloc/tick (B) | Binary (MB) | Cold startup (ms) | Gameplay LOC | V8 digest |')
+    $rows.Add('|---|---:|---:|---:|---:|---:|---:|---:|---:|---|')
+    foreach ($contender in $threadRuns[$threads]) {
+        $v8 = $contender.Rows | Where-Object Version -eq 8
+        $alloc = if ($contender.Name -like 'Aibou*' -or $contender.Name -like 'Raw C# csharpc*') {
+            $v8.Alloc.ToString('F2', $script:Invariant)
+        } else { 'n/a' }
+        $rows.Add(('| {0} | {1:F3} | {2:F3} | {3:F2} | {4:F2} | {5} | {6:F2} | {7:F2} | {8} | `{9}` |' -f
+            $contender.Name, $v8.P50, $v8.P99, $v8.Tps, $v8.Rss, $alloc,
+            (Get-BinaryMegabytes $contender.BinaryBytes), $contender.StartupMs, $contender.Loc, $v8.Checksum))
+    }
+    if ($null -eq $compiledCsharpc.Aibou) {
+        $rows.Add("| Aibou csharpc (LLVM 20) | BLOCKED | BLOCKED | BLOCKED | BLOCKED | n/a | n/a | n/a | $($locs['Aibou csharpc (LLVM 20)']) | n/a |")
+    }
+    $scoreRows[$threads] = $rows.ToArray()
 }
 
 $digestRows = [Collections.Generic.List[string]]::new()
-$digestRows.Add('| Revision | Final FNV-1a digest |')
-$digestRows.Add('|---:|---|')
+$digestRows.Add('| Revision | 1-thread FNV-1a | 8-thread FNV-1a |')
+$digestRows.Add('|---:|---|---|')
 for ($version = 1; $version -le 8; $version++) {
-    $digest = ($contenders[0].Rows | Where-Object Version -eq $version).Checksum
-    $digestRows.Add("| V$version | ``$digest`` |")
+    $digestRows.Add("| V$version | ``$($expectedDigests[$version - 1])`` | ``$($expectedDigests[$version - 1])`` |")
 }
 
-$allNames = ($contenders | ForEach-Object Name) -join ', '
 $document = @(
     '# Hawthorne Memorial Institute for Applied Musical Chairs'
     ''
-    "> Generated $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz') on Windows ARM64. Power: $powerNote. Contenders ran serially."
+    "> Generated $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz') on Windows ARM64. Power: $powerNote. Each thread-count batch ran serially."
     ''
-    'Workload: 100,000 participants, 100,000 chairs, SplitMix64 seed `0x484D494D43483101`, 20 warmup ticks and 120 measured ticks/revision. Timings include a per-tick FNV-1a digest. See [SPEC.md](SPEC.md) for the shared rules and [run-matrix.ps1](run-matrix.ps1) for the build/run procedure.'
+    'Workload: 100,000 participants, 100,000 chairs, SplitMix64 seed `0x484D494D43483101`, 20 warmup ticks and 120 measured ticks/revision. Timings include a per-tick FNV-1a digest. See [SPEC.md](SPEC.md) for rules and this script for the run procedure.'
     ''
-    "Compared: $allNames."
+    'Contenders: Aibou CoreCLR, Aibou NativeAOT, Aibou csharpc (LLVM 20), Raw C# csharpc (LLVM 20), Rust DOD, and Rust Bevy ECS.'
     ''
-    '## V8 scorecard'
+    '## Single-thread scorecard (`--threads 1`)'
     ''
-    'Each row is V8 (the complete V1–V8 feature set); p50/p99 are per measured tick. Cold startup is a separate process invocation of the startup probe. Binary size is the main executable/module only, not a complete framework deployment.'
+    'Each row reports V8 (the full V1–V8 workload). p50/p99 are per measured tick; cold startup is a separate process probe.'
     ''
-    $scoreRows
+    $scoreRows[1]
     ''
-    '## Cross-contender digest parity'
+    '## Multi-core scorecard (`--threads 8`)'
     ''
-    'Every measured revision digest matched across all contenders. V8 rollback also matched the forward/replayed digest on each contender.'
+    $scoreRows[8]
+    ''
+    '## Digest parity'
+    ''
+    'Every V1–V8 digest is checked against the canonical values and across all contenders at both thread counts. V8 rollback/replay must also match.'
     ''
     $digestRows
     ''
-    'Aibou CoreCLR was run in Release with `DOTNET_TieredPGO=1`; NativeAOT used `dotnet publish -c Release -r win-arm64 -p:PublishAot=true`. Rust builds used `--release`.'
+    "Aibou csharpc status: $($compiledCsharpc.AibouStatus)"
     ''
-    'Lines of gameplay code exclude blank and comment-only lines. For Bevy, LOC includes its entrypoint and the shared simulation kernel.'
+    'Aibou CoreCLR used Release with `DOTNET_TieredPGO=1`; NativeAOT used `dotnet publish -c Release -r win-arm64 -p:PublishAot=true`. `Aibou csharpc` compiles the actual project-built `MusicalChairs.Aibou.dll` (including Aibou.Core and Aibou.World) with `-O2`; the raw C# row compiles its separate source control.'
+    ''
+    'Rust builds used `--release`; DOD uses Rayon range passes and Bevy uses a configured multi-thread task pool plus parallel ECS component application. Lines of gameplay code exclude blank/comment-only lines. Binary size is the main executable/module.'
 ) -join [Environment]::NewLine
 [IO.File]::WriteAllText($resultsPath, $document, [Text.UTF8Encoding]::new($false))
 Write-Host "`nWrote $resultsPath"

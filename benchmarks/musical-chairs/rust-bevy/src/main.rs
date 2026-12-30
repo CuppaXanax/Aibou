@@ -4,7 +4,10 @@
 mod simulation;
 
 use bevy_ecs::prelude::*;
-use bevy_ecs::schedule::Schedule;
+use bevy_ecs::schedule::{ExecutorKind, Schedule};
+use bevy_tasks::{ComputeTaskPool, TaskPoolBuilder};
+use rayon::ThreadPool;
+use std::sync::Arc;
 use std::time::Instant;
 
 const COUNT: usize = 100_000;
@@ -14,7 +17,7 @@ const REPLAY: usize = 12;
 const SEED: u64 = 0x484D494D43483101;
 
 #[derive(Resource)]
-struct SimResource(simulation::Simulation);
+struct SimResource(simulation::Simulation, Arc<ThreadPool>);
 
 #[derive(Component, Clone)]
 struct Participant {
@@ -92,12 +95,13 @@ fn extract_components(
 }
 
 fn simulate_tick(mut sim: ResMut<SimResource>) {
-    sim.0.tick();
+    let pool = Arc::clone(&sim.1);
+    sim.0.tick(&pool);
 }
 
 fn apply_participants(sim: Res<SimResource>, mut query: Query<&mut Participant>) {
     let data = &sim.0;
-    for mut person in &mut query {
+    query.par_iter_mut().for_each(|mut person| {
         let i = person.id;
         person.x = data.x[i];
         person.y = data.y[i];
@@ -112,12 +116,12 @@ fn apply_participants(sim: Res<SimResource>, mut query: Query<&mut Participant>)
         person.target = data.target[i];
         person.possess_until = data.possess_until[i];
         person.possessed_by = data.possessed_by[i];
-    }
+    });
 }
 
 fn apply_chairs(sim: Res<SimResource>, mut query: Query<&mut Chair>) {
     let data = &sim.0;
-    for mut chair in &mut query {
+    query.par_iter_mut().for_each(|mut chair| {
         let i = chair.id;
         chair.x = data.chair_x[i];
         chair.y = data.chair_y[i];
@@ -128,14 +132,14 @@ fn apply_chairs(sim: Res<SimResource>, mut query: Query<&mut Chair>) {
         chair.haunted_by = data.haunted_by[i];
         chair.active = data.active[i];
         chair.reserve_until = data.reserve_until[i];
-    }
+    });
 }
 
 fn sync_components_from_sim(world: &mut World) {
     let sim = world.remove_resource::<SimResource>().unwrap();
     {
         let mut query = world.query::<&mut Participant>();
-        for mut person in query.iter_mut(world) {
+        query.par_iter_mut(world).for_each(|mut person| {
             let i = person.id;
             person.x = sim.0.x[i];
             person.y = sim.0.y[i];
@@ -150,11 +154,11 @@ fn sync_components_from_sim(world: &mut World) {
             person.target = sim.0.target[i];
             person.possess_until = sim.0.possess_until[i];
             person.possessed_by = sim.0.possessed_by[i];
-        }
+        });
     }
     {
         let mut query = world.query::<&mut Chair>();
-        for mut chair in query.iter_mut(world) {
+        query.par_iter_mut(world).for_each(|mut chair| {
             let i = chair.id;
             chair.x = sim.0.chair_x[i];
             chair.y = sim.0.chair_y[i];
@@ -165,13 +169,14 @@ fn sync_components_from_sim(world: &mut World) {
             chair.haunted_by = sim.0.haunted_by[i];
             chair.active = sim.0.active[i];
             chair.reserve_until = sim.0.reserve_until[i];
-        }
+        });
     }
     world.insert_resource(sim);
 }
 
 fn make_schedule() -> Schedule {
     let mut schedule = Schedule::default();
+    schedule.set_executor_kind(ExecutorKind::MultiThreaded);
     schedule.configure_sets((TickPhase::Extract, TickPhase::Simulate, TickPhase::Apply).chain());
     schedule.add_systems(extract_components.in_set(TickPhase::Extract));
     schedule.add_systems(simulate_tick.in_set(TickPhase::Simulate));
@@ -179,7 +184,7 @@ fn make_schedule() -> Schedule {
     schedule
 }
 
-fn run_version(version: i32) {
+fn run_version(version: i32, pool: Arc<ThreadPool>) {
     let sim = simulation::Simulation::new(COUNT, version, SEED);
     let mut world = World::new();
     for i in 0..COUNT {
@@ -214,7 +219,7 @@ fn run_version(version: i32) {
             reserve_until: sim.reserve_until[i],
         });
     }
-    world.insert_resource(SimResource(sim));
+    world.insert_resource(SimResource(sim, pool));
     let mut schedule = make_schedule();
     for _ in 0..WARMUP {
         schedule.run(&mut world);
@@ -267,11 +272,33 @@ fn run_version(version: i32) {
 }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--startup-probe") {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|arg| arg == "--startup-probe") {
         println!("STARTUP_OK");
         return;
     }
+    let threads = match args.iter().position(|arg| arg == "--threads") {
+        Some(index) if index + 1 < args.len() => match args[index + 1].parse::<usize>() {
+            Ok(threads) if threads > 0 => threads,
+            _ => {
+                eprintln!("--threads must be a positive integer");
+                std::process::exit(2);
+            }
+        },
+        Some(_) => {
+            eprintln!("--threads requires a positive integer");
+            std::process::exit(2);
+        }
+        None => 1,
+    };
+    ComputeTaskPool::get_or_init(|| TaskPoolBuilder::new().num_threads(threads).build());
+    let pool = Arc::new(
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .expect("could not create Rayon thread pool"),
+    );
     for version in 1..=8 {
-        run_version(version);
+        run_version(version, Arc::clone(&pool));
     }
 }

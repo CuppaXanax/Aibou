@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Globalization;
+using System.Threading.Tasks;
 using MusicalChairs;
 
 internal static class CsharpcEntryPoint
@@ -10,15 +11,19 @@ internal static class CsharpcEntryPoint
     private const int Measured = 120;
     private const int Replay = 12;
     private const ulong Seed = 0x484D494D43483101UL;
+    private static int _threads = 1;
+    private static ParallelOptions _parallelOptions = new();
 
     private static int Main(string[] args)
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-        if (args.Length != 0 && args[0] == "--startup-probe")
+        if (Array.IndexOf(args, "--startup-probe") >= 0)
         {
             Console.WriteLine("STARTUP_OK");
             return 0;
         }
+        _threads = ReadThreads(args);
+        _parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = _threads };
         for (int version = 1; version <= 8; version++)
         {
             RunVersion(version);
@@ -28,7 +33,8 @@ internal static class CsharpcEntryPoint
 
     private static void RunVersion(int version)
     {
-        Simulation simulation = new Simulation(Count, version, Seed);
+        ParallelRange? parallelRange = _threads == 1 ? null : RunParallel;
+        Simulation simulation = new Simulation(Count, version, Seed, parallelRange);
         for (int i = 0; i < Warmup; i++)
         {
             simulation.Tick();
@@ -83,5 +89,32 @@ internal static class CsharpcEntryPoint
             checksum.ToString("X16", CultureInfo.InvariantCulture),
             replayChecksum.ToString("X16", CultureInfo.InvariantCulture),
             Process.GetCurrentProcess().PeakWorkingSet64 / (1024.0 * 1024.0));
+    }
+
+    private static int ReadThreads(string[] args)
+    {
+        int index = Array.IndexOf(args, "--threads");
+        if (index < 0)
+        {
+            return 1;
+        }
+        if (index + 1 >= args.Length ||
+            !int.TryParse(args[index + 1], NumberStyles.None, CultureInfo.InvariantCulture, out int threads) ||
+            threads < 1)
+        {
+            throw new ArgumentException("--threads must be a positive integer.");
+        }
+        return threads;
+    }
+
+    private static void RunParallel(int count, Action<int, int> body)
+    {
+        int batchSize = Math.Max(1, count / (_threads * 4));
+        int batchCount = (count + batchSize - 1) / batchSize;
+        Parallel.For(0, batchCount, _parallelOptions, batch =>
+        {
+            int start = batch * batchSize;
+            body(start, Math.Min(start + batchSize, count));
+        });
     }
 }

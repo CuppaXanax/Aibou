@@ -4,6 +4,8 @@ using System.Runtime.CompilerServices;
 namespace MusicalChairs
 {
 
+internal delegate void ParallelRange(int count, Action<int, int> body);
+
 internal sealed class Simulation
 {
     private const int RoundLength = 32;
@@ -22,14 +24,19 @@ internal sealed class Simulation
     private readonly int[] _preferred, _partner, _state, _target, _possessUntil, _possessedBy;
     private readonly int[] _chairX, _chairY, _chairVx, _chairVy, _occupant, _reservedBy;
     private readonly int[] _hauntedBy, _active, _reserveUntil;
+    private readonly int[] _nextX, _nextY, _nextVx, _nextVy, _hauntChair, _possessionVictim;
+    private readonly int[] _candidateChairA, _candidateChairB, _candidatePartnerTarget, _candidatePartnerSeated;
+    private readonly long[] _candidateScoreA, _candidateScoreB;
+    private readonly ParallelRange _parallelRange;
     private int _tick;
     private ulong _rngState;
 
-    internal Simulation(int count, int version, ulong seed)
+    internal Simulation(int count, int version, ulong seed, ParallelRange? parallelRange = null)
     {
         _count = count;
         _version = version;
         _rngState = seed;
+        _parallelRange = parallelRange ?? RunSequential;
         EntitySerials = new ulong[count];
         _x = new int[count]; _y = new int[count]; _vx = new int[count]; _vy = new int[count];
         _speed = new int[count]; _boldness = new int[count]; _loyalty = new int[count];
@@ -38,6 +45,12 @@ internal sealed class Simulation
         _chairX = new int[count]; _chairY = new int[count]; _chairVx = new int[count];
         _chairVy = new int[count]; _occupant = new int[count]; _reservedBy = new int[count];
         _hauntedBy = new int[count]; _active = new int[count]; _reserveUntil = new int[count];
+        _nextX = new int[count]; _nextY = new int[count];
+        _nextVx = new int[count]; _nextVy = new int[count];
+        _hauntChair = new int[count]; _possessionVictim = new int[count];
+        _candidateChairA = new int[count]; _candidateChairB = new int[count];
+        _candidatePartnerTarget = new int[count]; _candidatePartnerSeated = new int[count];
+        _candidateScoreA = new long[count]; _candidateScoreB = new long[count];
 
         for (int i = 0; i < count; i++)
         {
@@ -70,34 +83,50 @@ internal sealed class Simulation
 
     internal void Tick()
     {
+        PrepareTick();
+        ProcessTick();
+    }
+
+    internal void PrepareTick()
+    {
         int tick = _tick;
         if (tick % RoundLength == 0)
         {
             ResetRound(tick % ReplayExorcismPeriod == 0);
-        }
-        if (_version >= 4)
-        {
-            MoveChairs();
         }
         if (_version >= 2)
         {
             ExpireReservations(tick);
             ResolveReservations(tick);
         }
+    }
 
+    internal void ProcessTick()
+    {
+        int tick = _tick;
+        if (_version >= 4)
+        {
+            _parallelRange(_count, MoveChairsRange);
+        }
+        _parallelRange(_count, PrepareParticipantMovementRange);
+        Span<int> stateById = _state, targetById = _target, possessedBy = _possessedBy;
+        ReadOnlySpan<int> possessUntil = _possessUntil;
+        Span<int> x = _x, y = _y, vx = _vx, vy = _vy;
+        ReadOnlySpan<int> nextX = _nextX, nextY = _nextY, nextVx = _nextVx, nextVy = _nextVy;
         for (int i = 0; i < _count; i++)
         {
-            int state = _state[i];
-            if (state == Possessing && _possessUntil[i] <= tick)
+            int state = stateById[i];
+            if (state == Possessing && possessUntil[i] <= tick)
             {
-                _state[i] = Searching;
-                _target[i] = -1;
-                _possessedBy[i] = -1;
+                stateById[i] = Searching;
+                targetById[i] = -1;
+                possessedBy[i] = -1;
                 state = Searching;
             }
             if (state == Searching || state == Possessing)
             {
-                MoveParticipant(i);
+                x[i] = nextX[i]; y[i] = nextY[i];
+                vx[i] = nextVx[i]; vy[i] = nextVy[i];
                 TrySeat(i, tick);
             }
             else if (state == Seated && _version >= 3)
@@ -112,20 +141,23 @@ internal sealed class Simulation
             {
                 for (int i = 0; i < _count; i++)
                 {
-                    if (_state[i] == Searching)
+                    if (stateById[i] == Searching)
                     {
-                        _state[i] = Ghost;
-                        _target[i] = -1;
+                        stateById[i] = Ghost;
+                        targetById[i] = -1;
                     }
                 }
             }
         }
         if (_version >= 6)
         {
-            HauntAndPossess(tick);
+            _parallelRange(_count, PrepareHauntingRange);
+            ApplyHaunting(tick);
         }
         _tick = tick + 1;
     }
+
+    private static void RunSequential(int count, Action<int, int> body) => body(0, count);
 
     private void ResetRound(bool exorcise)
     {
@@ -148,23 +180,62 @@ internal sealed class Simulation
         }
     }
 
-    private void MoveChairs()
+    private void MoveChairsRange(int start, int end)
     {
-        for (int i = 0; i < _count; i++)
+        Span<int> chairX = _chairX;
+        Span<int> chairY = _chairY;
+        Span<int> chairVx = _chairVx;
+        Span<int> chairVy = _chairVy;
+        ReadOnlySpan<int> active = _active;
+        for (int i = start; i < end; i++)
         {
-            if (_active[i] == 0)
+            if (active[i] == 0)
             {
                 continue;
             }
-            MoveAxis(ref _chairX[i], ref _chairVx[i]);
-            MoveAxis(ref _chairY[i], ref _chairVy[i]);
+            MoveAxis(ref chairX[i], ref chairVx[i]);
+            MoveAxis(ref chairY[i], ref chairVy[i]);
         }
     }
 
-    private void MoveParticipant(int i)
+    private void PrepareParticipantMovementRange(int start, int end)
     {
-        MoveAxis(ref _x[i], ref _vx[i], _speed[i]);
-        MoveAxis(ref _y[i], ref _vy[i], _speed[i]);
+        ReadOnlySpan<int> x = _x, y = _y, vx = _vx, vy = _vy, speed = _speed;
+        ReadOnlySpan<int> state = _state, preferred = _preferred, boldness = _boldness;
+        ReadOnlySpan<int> partner = _partner, target = _target;
+        Span<int> nextX = _nextX, nextY = _nextY, nextVx = _nextVx, nextVy = _nextVy;
+        Span<int> chairA = _candidateChairA, chairB = _candidateChairB;
+        Span<int> partnerTarget = _candidatePartnerTarget, partnerSeatedSnapshot = _candidatePartnerSeated;
+        Span<long> scoreA = _candidateScoreA, scoreB = _candidateScoreB;
+        for (int i = start; i < end; i++)
+        {
+            nextX[i] = x[i]; nextY[i] = y[i];
+            nextVx[i] = vx[i]; nextVy[i] = vy[i];
+            MoveAxis(ref nextX[i], ref nextVx[i], speed[i]);
+            MoveAxis(ref nextY[i], ref nextVy[i], speed[i]);
+
+            int partnerId = partner[i];
+            bool partnerSeated = _version >= 3 && state[partnerId] == Seated;
+            int partnerChair = partnerSeated ? target[partnerId] : -1;
+            int candidateStart = (preferred[i] +
+                (int)(((long)_tick * speed[i] + boldness[i]) % _count)) % _count;
+            int firstChair = candidateStart;
+            if (partnerSeated)
+            {
+                int adjacent = partnerChair + ((i & 1) == 0 ? -1 : 1);
+                if (adjacent >= 0 && adjacent < _count)
+                {
+                    firstChair = adjacent;
+                }
+            }
+            int secondChair = (candidateStart + 1) % _count;
+            chairA[i] = firstChair;
+            chairB[i] = secondChair;
+            partnerTarget[i] = partnerChair;
+            partnerSeatedSnapshot[i] = partnerSeated ? 1 : 0;
+            scoreA[i] = CandidateScore(i, firstChair, partnerChair, partnerSeated);
+            scoreB[i] = CandidateScore(i, secondChair, partnerChair, partnerSeated);
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -233,44 +304,65 @@ internal sealed class Simulation
 
     private void TrySeat(int person, int tick)
     {
-        if (_version >= 3 && _state[person] == Seated)
+        Span<int> state = _state, target = _target, occupant = _occupant;
+        Span<int> reservedBy = _reservedBy, reserveUntil = _reserveUntil;
+        ReadOnlySpan<int> partner = _partner, loyalty = _loyalty, preferred = _preferred;
+        ReadOnlySpan<int> speed = _speed, boldness = _boldness, active = _active, hauntedBy = _hauntedBy;
+        ReadOnlySpan<int> candidatePartnerTarget = _candidatePartnerTarget;
+        ReadOnlySpan<int> candidatePartnerSeated = _candidatePartnerSeated;
+        ReadOnlySpan<int> candidateChairA = _candidateChairA, candidateChairB = _candidateChairB;
+        ReadOnlySpan<long> candidateScoreA = _candidateScoreA, candidateScoreB = _candidateScoreB;
+        if (_version >= 3 && state[person] == Seated)
         {
-            int partner = _partner[person];
-            if (person < partner && _state[partner] == Seated &&
-                Math.Abs(_target[person] - _target[partner]) != 1 &&
-                _loyalty[person] > 192 && (tick & 7) == 0)
+            int partnerId = partner[person];
+            if (person < partnerId && state[partnerId] == Seated &&
+                Math.Abs(target[person] - target[partnerId]) != 1 &&
+                loyalty[person] > 192 && (tick & 7) == 0)
             {
-                _occupant[_target[person]] = -1;
-                _state[person] = Searching;
-                _target[person] = -1;
+                occupant[target[person]] = -1;
+                state[person] = Searching;
+                target[person] = -1;
             }
         }
-        if (_version >= 2 && _target[person] >= 0)
+        if (_version >= 2 && target[person] >= 0)
         {
             return;
         }
-        if (_state[person] != Searching && _state[person] != Possessing)
+        if (state[person] != Searching && state[person] != Possessing)
         {
             return;
         }
 
-        int start = (_preferred[person] + (int)(((long)tick * _speed[person] + _boldness[person]) % _count)) % _count;
-        int partnerId = _partner[person];
-        bool partnerSeated = _version >= 3 && _state[partnerId] == Seated;
+        int partnerIndex = partner[person];
+        bool partnerSeated = _version >= 3 && state[partnerIndex] == Seated;
+        bool usePreparedScore = partnerSeated == (candidatePartnerSeated[person] != 0) &&
+            (!partnerSeated || candidatePartnerTarget[person] == target[partnerIndex]);
         int bestChair = -1;
         long bestScore = long.MinValue;
         for (int option = 0; option < 2; option++)
         {
-            int chair = (start + option) % _count;
-            if (_version >= 3 && partnerSeated)
+            int chair;
+            long score;
+            if (usePreparedScore)
             {
-                int adjacent = _target[partnerId] + ((person & 1) == 0 ? -1 : 1);
-                if (adjacent >= 0 && adjacent < _count && option == 0)
-                {
-                    chair = adjacent;
-                }
+                chair = option == 0 ? candidateChairA[person] : candidateChairB[person];
+                score = option == 0 ? candidateScoreA[person] : candidateScoreB[person];
             }
-            long score = CandidateScore(person, chair, partnerId, partnerSeated);
+            else
+            {
+                int start = (preferred[person] +
+                    (int)(((long)tick * speed[person] + boldness[person]) % _count)) % _count;
+                chair = (start + option) % _count;
+                if (partnerSeated && option == 0)
+                {
+                    int adjacent = target[partnerIndex] + ((person & 1) == 0 ? -1 : 1);
+                    if (adjacent >= 0 && adjacent < _count)
+                    {
+                        chair = adjacent;
+                    }
+                }
+                score = CandidateScore(person, chair, target[partnerIndex], partnerSeated);
+            }
             if (score > bestScore)
             {
                 bestScore = score;
@@ -281,62 +373,76 @@ internal sealed class Simulation
         for (int option = 0; option < 2; option++)
         {
             int chair = option == 0 ? bestChair : (bestChair + 1) % _count;
-            if (chair < 0 || _active[chair] == 0)
+            if (chair < 0 || active[chair] == 0)
             {
                 continue;
             }
-            int ghost = _hauntedBy[chair];
-            if (_version >= 6 && ghost >= 0 && _boldness[person] < _boldness[ghost])
+            int ghost = hauntedBy[chair];
+            if (_version >= 6 && ghost >= 0 && boldness[person] < boldness[ghost])
             {
                 continue;
             }
-            int occupant = _occupant[chair];
-            if (occupant >= 0)
+            int chairOccupant = occupant[chair];
+            if (chairOccupant >= 0)
             {
-                if (_version < 5 || _boldness[person] <= _boldness[occupant])
+                if (_version < 5 || boldness[person] <= boldness[chairOccupant])
                 {
                     continue;
                 }
-                _state[occupant] = Searching;
-                _target[occupant] = -1;
-                _occupant[chair] = -1;
+                state[chairOccupant] = Searching;
+                target[chairOccupant] = -1;
+                occupant[chair] = -1;
             }
             if (_version >= 2)
             {
-                if (_reservedBy[chair] >= 0 && _reservedBy[chair] != person)
+                if (reservedBy[chair] >= 0 && reservedBy[chair] != person)
                 {
                     continue;
                 }
-                _reservedBy[chair] = person;
-                _reserveUntil[chair] = tick + 1;
-                _target[person] = chair;
+                reservedBy[chair] = person;
+                reserveUntil[chair] = tick + 1;
+                target[person] = chair;
                 return;
             }
-            _occupant[chair] = person;
-            _state[person] = Seated;
-            _target[person] = chair;
+            occupant[chair] = person;
+            state[person] = Seated;
+            target[person] = chair;
             return;
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private long CandidateScore(int person, int chair, int partner, bool partnerSeated)
+    private long CandidateScore(int person, int chair, int partnerChair, bool partnerSeated)
     {
-        long score = chair == _preferred[person] ? 100 : 0;
+        ReadOnlySpan<int> preferred = _preferred;
+        long score = chair == preferred[person] ? 100 : 0;
         if (!partnerSeated)
         {
             return score;
         }
-        int chairDistance = Math.Abs(chair - _target[partner]);
-        int spatialDistance = Math.Abs(_chairX[chair] - _chairX[_target[partner]]) +
-                              Math.Abs(_chairY[chair] - _chairY[_target[partner]]);
+        ReadOnlySpan<int> chairX = _chairX, chairY = _chairY, loyalty = _loyalty;
+        int chairDistance = Math.Abs(chair - partnerChair);
+        int spatialDistance = Math.Abs(chairX[chair] - chairX[partnerChair]) +
+                              Math.Abs(chairY[chair] - chairY[partnerChair]);
         score += chairDistance == 1 ? 2048 : 512 / (1 + chairDistance);
         score += 256 / (1 + spatialDistance);
-        score += _loyalty[person] / 32;
+        score += loyalty[person] / 32;
         return score;
     }
 
-    private void HauntAndPossess(int tick)
+    private void PrepareHauntingRange(int start, int end)
+    {
+        ReadOnlySpan<int> preferred = _preferred;
+        Span<int> hauntChair = _hauntChair, possessionVictim = _possessionVictim;
+        for (int ghost = start; ghost < end; ghost++)
+        {
+            int tick = _tick;
+            hauntChair[ghost] = (preferred[ghost] + tick * 31 + ghost * 17) % _count;
+            possessionVictim[ghost] = (int)(((long)ghost * 48271 + (long)tick * 69621 + preferred[ghost]) % _count);
+        }
+    }
+
+    private void ApplyHaunting(int tick)
     {
         for (int ghost = 0; ghost < _count; ghost++)
         {
@@ -344,7 +450,7 @@ internal sealed class Simulation
             {
                 continue;
             }
-            int chair = (_preferred[ghost] + tick * 31 + ghost * 17) % _count;
+            int chair = _hauntChair[ghost];
             if (_hauntedBy[chair] < 0)
             {
                 _hauntedBy[chair] = ghost;
@@ -353,7 +459,7 @@ internal sealed class Simulation
             {
                 continue;
             }
-            int victim = (int)(((long)ghost * 48271 + (long)tick * 69621 + _preferred[ghost]) % _count);
+            int victim = _possessionVictim[ghost];
             if (_state[victim] == Ghost || _state[victim] == Possessing)
             {
                 continue;
@@ -385,23 +491,30 @@ internal sealed class Simulation
         AddInt(ref hash, _version);
         AddInt(ref hash, _tick);
         AddLong(ref hash, _rngState);
+        ReadOnlySpan<int> x = _x, y = _y, vx = _vx, vy = _vy, speed = _speed;
+        ReadOnlySpan<int> boldness = _boldness, loyalty = _loyalty, preferred = _preferred;
+        ReadOnlySpan<int> partner = _partner, state = _state, target = _target;
+        ReadOnlySpan<int> possessUntil = _possessUntil, possessedBy = _possessedBy;
         for (int i = 0; i < _count; i++)
         {
-            AddInt(ref hash, _x[i]); AddInt(ref hash, _y[i]);
-            AddInt(ref hash, _vx[i]); AddInt(ref hash, _vy[i]);
-            AddInt(ref hash, _speed[i]); AddInt(ref hash, _boldness[i]);
-            AddInt(ref hash, _loyalty[i]); AddInt(ref hash, _preferred[i]);
-            AddInt(ref hash, _partner[i]); AddInt(ref hash, _state[i]);
-            AddInt(ref hash, _target[i]); AddInt(ref hash, _possessUntil[i]);
-            AddInt(ref hash, _possessedBy[i]);
+            AddInt(ref hash, x[i]); AddInt(ref hash, y[i]);
+            AddInt(ref hash, vx[i]); AddInt(ref hash, vy[i]);
+            AddInt(ref hash, speed[i]); AddInt(ref hash, boldness[i]);
+            AddInt(ref hash, loyalty[i]); AddInt(ref hash, preferred[i]);
+            AddInt(ref hash, partner[i]); AddInt(ref hash, state[i]);
+            AddInt(ref hash, target[i]); AddInt(ref hash, possessUntil[i]);
+            AddInt(ref hash, possessedBy[i]);
         }
+        ReadOnlySpan<int> chairX = _chairX, chairY = _chairY, chairVx = _chairVx, chairVy = _chairVy;
+        ReadOnlySpan<int> occupant = _occupant, reservedBy = _reservedBy, hauntedBy = _hauntedBy;
+        ReadOnlySpan<int> active = _active, reserveUntil = _reserveUntil;
         for (int i = 0; i < _count; i++)
         {
-            AddInt(ref hash, _chairX[i]); AddInt(ref hash, _chairY[i]);
-            AddInt(ref hash, _chairVx[i]); AddInt(ref hash, _chairVy[i]);
-            AddInt(ref hash, _occupant[i]); AddInt(ref hash, _reservedBy[i]);
-            AddInt(ref hash, _hauntedBy[i]); AddInt(ref hash, _active[i]);
-            AddInt(ref hash, _reserveUntil[i]);
+            AddInt(ref hash, chairX[i]); AddInt(ref hash, chairY[i]);
+            AddInt(ref hash, chairVx[i]); AddInt(ref hash, chairVy[i]);
+            AddInt(ref hash, occupant[i]); AddInt(ref hash, reservedBy[i]);
+            AddInt(ref hash, hauntedBy[i]); AddInt(ref hash, active[i]);
+            AddInt(ref hash, reserveUntil[i]);
         }
         return hash;
     }

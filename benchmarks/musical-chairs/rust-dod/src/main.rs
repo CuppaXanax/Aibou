@@ -1,3 +1,5 @@
+use rayon::ThreadPool;
+use rayon::prelude::*;
 use std::time::Instant;
 
 const COUNT: usize = 100_000;
@@ -11,6 +13,16 @@ const SEARCHING: i32 = 0;
 const SEATED: i32 = 1;
 const GHOST: i32 = 2;
 const POSSESSING: i32 = 3;
+
+#[derive(Clone, Copy, Default)]
+struct CandidatePrep {
+    chair_a: i32,
+    chair_b: i32,
+    score_a: i64,
+    score_b: i64,
+    partner_target: i32,
+    partner_seated: bool,
+}
 
 #[derive(Clone)]
 pub struct Simulation {
@@ -39,6 +51,13 @@ pub struct Simulation {
     pub haunted_by: Vec<i32>,
     pub active: Vec<i32>,
     pub reserve_until: Vec<i32>,
+    next_x: Vec<i32>,
+    next_y: Vec<i32>,
+    next_vx: Vec<i32>,
+    next_vy: Vec<i32>,
+    haunt_chair: Vec<i32>,
+    possession_victim: Vec<i32>,
+    candidate_prep: Vec<CandidatePrep>,
 }
 
 impl Simulation {
@@ -69,6 +88,13 @@ impl Simulation {
             haunted_by: vec![-1; count],
             active: vec![1; count],
             reserve_until: vec![0; count],
+            next_x: vec![0; count],
+            next_y: vec![0; count],
+            next_vx: vec![0; count],
+            next_vy: vec![0; count],
+            haunt_chair: vec![0; count],
+            possession_victim: vec![0; count],
+            candidate_prep: vec![CandidatePrep::default(); count],
         };
         for i in 0..count {
             sim.chair_x[i] = (sim.next_random() % 4096) as i32;
@@ -98,19 +124,21 @@ impl Simulation {
         value ^ (value >> 31)
     }
 
-    pub fn tick(&mut self) {
+    pub fn tick(&mut self, pool: &ThreadPool) {
         let tick = self.tick;
         if tick % ROUND == 0 {
             self.reset_round(tick % EXORCISM_PERIOD == 0);
         }
         if self.version >= 4 {
-            self.move_chairs();
+            self.move_chairs(pool);
         }
         if self.version >= 2 {
             self.expire_reservations(tick);
             self.resolve_reservations(tick);
         }
 
+        self.prepare_participant_movement(pool);
+        self.prepare_candidate_scoring(tick, pool);
         for i in 0..self.x.len() {
             let state = self.state[i];
             if state == POSSESSING && self.possess_until[i] <= tick {
@@ -119,8 +147,10 @@ impl Simulation {
                 self.possessed_by[i] = -1;
             }
             if self.state[i] == SEARCHING || self.state[i] == POSSESSING {
-                Self::move_axis(&mut self.x[i], &mut self.vx[i], self.speed[i]);
-                Self::move_axis(&mut self.y[i], &mut self.vy[i], self.speed[i]);
+                self.x[i] = self.next_x[i];
+                self.y[i] = self.next_y[i];
+                self.vx[i] = self.next_vx[i];
+                self.vy[i] = self.next_vy[i];
                 self.try_seat(i, tick);
             } else if state == SEATED && self.version >= 3 {
                 self.try_seat(i, tick);
@@ -136,7 +166,8 @@ impl Simulation {
             }
         }
         if self.version >= 6 {
-            self.haunt_and_possess(tick);
+            self.prepare_haunting(tick, pool);
+            self.apply_haunting(tick);
         }
         self.tick = tick + 1;
     }
@@ -159,14 +190,127 @@ impl Simulation {
         }
     }
 
-    fn move_chairs(&mut self) {
-        for i in 0..self.chair_x.len() {
-            if self.active[i] == 0 {
-                continue;
-            }
-            Self::move_axis(&mut self.chair_x[i], &mut self.chair_vx[i], 1);
-            Self::move_axis(&mut self.chair_y[i], &mut self.chair_vy[i], 1);
-        }
+    fn move_chairs(&mut self, pool: &ThreadPool) {
+        const CHUNK: usize = 2048;
+        let chunks = self
+            .chair_x
+            .par_chunks_mut(CHUNK)
+            .zip(self.chair_y.par_chunks_mut(CHUNK))
+            .zip(self.chair_vx.par_chunks_mut(CHUNK))
+            .zip(self.chair_vy.par_chunks_mut(CHUNK))
+            .zip(self.active.par_chunks(CHUNK));
+        pool.install(|| {
+            chunks.enumerate().for_each(
+                |(_chunk, ((((chair_x, chair_y), chair_vx), chair_vy), active))| {
+                    for offset in 0..chair_x.len() {
+                        if active[offset] == 0 {
+                            continue;
+                        }
+                        Self::move_axis(&mut chair_x[offset], &mut chair_vx[offset], 1);
+                        Self::move_axis(&mut chair_y[offset], &mut chair_vy[offset], 1);
+                    }
+                },
+            );
+        });
+    }
+
+    fn prepare_participant_movement(&mut self, pool: &ThreadPool) {
+        const CHUNK: usize = 2048;
+        let chunks = self
+            .next_x
+            .par_chunks_mut(CHUNK)
+            .zip(self.next_y.par_chunks_mut(CHUNK))
+            .zip(self.next_vx.par_chunks_mut(CHUNK))
+            .zip(self.next_vy.par_chunks_mut(CHUNK))
+            .zip(self.x.par_chunks(CHUNK))
+            .zip(self.y.par_chunks(CHUNK))
+            .zip(self.vx.par_chunks(CHUNK))
+            .zip(self.vy.par_chunks(CHUNK))
+            .zip(self.speed.par_chunks(CHUNK));
+        pool.install(|| {
+            chunks.enumerate().for_each(
+                |(
+                    _chunk,
+                    ((((((((next_x, next_y), next_vx), next_vy), x), y), vx), vy), speed),
+                )| {
+                    for i in 0..x.len() {
+                        next_x[i] = x[i];
+                        next_y[i] = y[i];
+                        next_vx[i] = vx[i];
+                        next_vy[i] = vy[i];
+                        Self::move_axis(&mut next_x[i], &mut next_vx[i], speed[i]);
+                        Self::move_axis(&mut next_y[i], &mut next_vy[i], speed[i]);
+                    }
+                },
+            );
+        });
+    }
+
+    fn prepare_candidate_scoring(&mut self, tick: i32, pool: &ThreadPool) {
+        let version = self.version;
+        let count = self.x.len() as i64;
+        let state = &self.state;
+        let preferred = &self.preferred;
+        let partner = &self.partner;
+        let target = &self.target;
+        let speed = &self.speed;
+        let boldness = &self.boldness;
+        let loyalty = &self.loyalty;
+        let chair_x = &self.chair_x;
+        let chair_y = &self.chair_y;
+        let preparations = &mut self.candidate_prep;
+        pool.install(|| {
+            preparations
+                .par_iter_mut()
+                .enumerate()
+                .for_each(|(person, preparation)| {
+                    let partner_id = partner[person] as usize;
+                    let partner_seated = version >= 3 && state[partner_id] == SEATED;
+                    let partner_target = if partner_seated {
+                        target[partner_id]
+                    } else {
+                        -1
+                    };
+                    let start = (preferred[person] as i64
+                        + (tick as i64 * speed[person] as i64 + boldness[person] as i64) % count)
+                        % count;
+                    let chair_a = if partner_seated {
+                        let adjacent = partner_target + if person & 1 == 0 { -1 } else { 1 };
+                        if adjacent >= 0 && adjacent < count as i32 {
+                            adjacent
+                        } else {
+                            start as i32
+                        }
+                    } else {
+                        start as i32
+                    };
+                    let chair_b = ((start + 1) % count) as i32;
+                    preparation.chair_a = chair_a;
+                    preparation.chair_b = chair_b;
+                    preparation.partner_target = partner_target;
+                    preparation.partner_seated = partner_seated;
+                    preparation.score_a = Self::candidate_score_values(
+                        preferred,
+                        loyalty,
+                        chair_x,
+                        chair_y,
+                        person,
+                        chair_a,
+                        partner_target,
+                        partner_seated,
+                    );
+                    preparation.score_b = Self::candidate_score_values(
+                        preferred,
+                        loyalty,
+                        chair_x,
+                        chair_y,
+                        person,
+                        chair_b,
+                        partner_target,
+                        partner_seated,
+                    );
+                });
+        });
     }
 
     #[inline]
@@ -245,24 +389,38 @@ impl Simulation {
         if self.state[person] != SEARCHING && self.state[person] != POSSESSING {
             return;
         }
-
         let count = self.x.len() as i64;
-        let start = (self.preferred[person] as i64
-            + (tick as i64 * self.speed[person] as i64 + self.boldness[person] as i64) % count)
-            % count;
         let partner = self.partner[person] as usize;
         let partner_seated = self.version >= 3 && self.state[partner] == SEATED;
+        let prepared = self.candidate_prep[person];
+        let use_prepared = partner_seated == prepared.partner_seated
+            && (!partner_seated || self.target[partner] == prepared.partner_target);
         let mut best_chair = -1_i32;
         let mut best_score = i64::MIN;
         for option in 0..2_i64 {
-            let mut chair = ((start + option) % count) as i32;
-            if self.version >= 3 && partner_seated {
-                let adjacent = self.target[partner] + if person & 1 == 0 { -1 } else { 1 };
-                if adjacent >= 0 && adjacent < count as i32 && option == 0 {
-                    chair = adjacent;
+            let (chair, score) = if use_prepared {
+                if option == 0 {
+                    (prepared.chair_a, prepared.score_a)
+                } else {
+                    (prepared.chair_b, prepared.score_b)
                 }
-            }
-            let score = self.candidate_score(person, chair, partner, partner_seated);
+            } else {
+                let start = (self.preferred[person] as i64
+                    + (tick as i64 * self.speed[person] as i64 + self.boldness[person] as i64)
+                        % count)
+                    % count;
+                let mut chair = ((start + option) % count) as i32;
+                if partner_seated && option == 0 {
+                    let adjacent = self.target[partner] + if person & 1 == 0 { -1 } else { 1 };
+                    if adjacent >= 0 && adjacent < count as i32 {
+                        chair = adjacent;
+                    }
+                }
+                (
+                    chair,
+                    self.candidate_score(person, chair, self.target[partner], partner_seated),
+                )
+            };
             if score > best_score {
                 best_score = score;
                 best_chair = chair;
@@ -318,47 +476,81 @@ impl Simulation {
         &self,
         person: usize,
         chair: i32,
-        partner: usize,
+        partner_target: i32,
         partner_seated: bool,
     ) -> i64 {
-        let mut score = if chair == self.preferred[person] {
-            100
-        } else {
-            0
-        };
+        Self::candidate_score_values(
+            &self.preferred,
+            &self.loyalty,
+            &self.chair_x,
+            &self.chair_y,
+            person,
+            chair,
+            partner_target,
+            partner_seated,
+        )
+    }
+
+    fn candidate_score_values(
+        preferred: &[i32],
+        loyalty: &[i32],
+        chair_x: &[i32],
+        chair_y: &[i32],
+        person: usize,
+        chair: i32,
+        partner_target: i32,
+        partner_seated: bool,
+    ) -> i64 {
+        let mut score = if chair == preferred[person] { 100 } else { 0 };
         if !partner_seated {
             return score;
         }
-        let chair_distance = (chair - self.target[partner]).abs();
-        let target = self.target[partner] as usize;
-        let spatial_distance = (self.chair_x[chair as usize] - self.chair_x[target]).abs()
-            + (self.chair_y[chair as usize] - self.chair_y[target]).abs();
+        let chair_distance = (chair - partner_target).abs();
+        let target = partner_target as usize;
+        let spatial_distance = (chair_x[chair as usize] - chair_x[target]).abs()
+            + (chair_y[chair as usize] - chair_y[target]).abs();
         score += if chair_distance == 1 {
             2048
         } else {
             512 / (1 + chair_distance)
         } as i64;
         score += (256 / (1 + spatial_distance)) as i64;
-        score += (self.loyalty[person] / 32) as i64;
+        score += (loyalty[person] / 32) as i64;
         score
     }
 
-    fn haunt_and_possess(&mut self, tick: i32) {
+    fn prepare_haunting(&mut self, tick: i32, pool: &ThreadPool) {
+        let count = self.x.len() as i32;
+        let preferred = &self.preferred;
+        let haunt_chair = &mut self.haunt_chair;
+        let possession_victim = &mut self.possession_victim;
+        pool.install(|| {
+            haunt_chair
+                .par_iter_mut()
+                .zip(possession_victim.par_iter_mut())
+                .enumerate()
+                .for_each(|(ghost, (chair, victim))| {
+                    *chair = (preferred[ghost] + tick * 31 + ghost as i32 * 17) % count;
+                    *victim =
+                        ((ghost as i64 * 48271 + tick as i64 * 69621 + preferred[ghost] as i64)
+                            % count as i64) as i32;
+                });
+        });
+    }
+
+    fn apply_haunting(&mut self, tick: i32) {
         for ghost in 0..self.x.len() {
             if self.state[ghost] != GHOST {
                 continue;
             }
-            let chair =
-                (self.preferred[ghost] + tick * 31 + ghost as i32 * 17) as usize % self.x.len();
+            let chair = self.haunt_chair[ghost] as usize;
             if self.haunted_by[chair] < 0 {
                 self.haunted_by[chair] = ghost as i32;
             }
             if self.version < 7 || (ghost as i32 + tick) % 7 != 0 {
                 continue;
             }
-            let victim =
-                ((ghost as i64 * 48271 + tick as i64 * 69621 + self.preferred[ghost] as i64)
-                    % self.x.len() as i64) as usize;
+            let victim = self.possession_victim[ghost] as usize;
             if self.state[victim] == GHOST || self.state[victim] == POSSESSING {
                 continue;
             }
@@ -486,16 +678,16 @@ pub fn peak_rss_mb() -> f64 {
     }
 }
 
-fn run_version(version: i32) {
+fn run_version(version: i32, pool: &rayon::ThreadPool) {
     let mut sim = Simulation::new(COUNT, version, SEED);
     for _ in 0..WARMUP {
-        sim.tick();
+        sim.tick(pool);
     }
     let mut samples = [0.0_f64; MEASURED];
     let mut checksum = 0_u64;
     for sample in &mut samples {
         let started = Instant::now();
-        sim.tick();
+        sim.tick(pool);
         checksum = sim.digest();
         *sample = started.elapsed().as_secs_f64() * 1000.0;
     }
@@ -504,13 +696,13 @@ fn run_version(version: i32) {
     if version == 8 {
         let snapshot = sim.clone();
         for _ in 0..REPLAY {
-            sim.tick();
+            sim.tick(pool);
             replay_checksum = sim.digest();
         }
         let forward_digest = replay_checksum;
         sim = snapshot;
         for _ in 0..REPLAY {
-            sim.tick();
+            sim.tick(pool);
             replay_checksum = sim.digest();
         }
         assert_eq!(
@@ -537,11 +729,30 @@ fn run_version(version: i32) {
 }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--startup-probe") {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|arg| arg == "--startup-probe") {
         println!("STARTUP_OK");
         return;
     }
+    let threads = match args.iter().position(|arg| arg == "--threads") {
+        Some(index) if index + 1 < args.len() => match args[index + 1].parse::<usize>() {
+            Ok(threads) if threads > 0 => threads,
+            _ => {
+                eprintln!("--threads must be a positive integer");
+                std::process::exit(2);
+            }
+        },
+        Some(_) => {
+            eprintln!("--threads requires a positive integer");
+            std::process::exit(2);
+        }
+        None => 1,
+    };
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()
+        .expect("could not create Rayon thread pool");
     for version in 1..=8 {
-        run_version(version);
+        run_version(version, &pool);
     }
 }

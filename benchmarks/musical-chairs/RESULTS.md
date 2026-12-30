@@ -1,28 +1,45 @@
 # Hawthorne Memorial Institute for Applied Musical Chairs
 
-> Generated 2026-12-30 05:22:37 -08:00 on Windows ARM64. Power: Windows BatteryStatus.PowerOnline=True. Contenders ran serially.
+> Timing scorecards were **not run** for this update: Windows reported
+> `BatteryStatus.PowerOnline=False`, so the required verified-AC gate prevented
+> benchmarking. No prior timings are carried forward as if they were measured
+> for this matrix. Run `.\run-matrix.ps1` while AC power is verified to produce
+> both tables.
 
-Workload: 100,000 participants, 100,000 chairs, SplitMix64 seed `0x484D494D43483101`, 20 warmup ticks and 120 measured ticks/revision. Timings include a per-tick FNV-1a digest. See [SPEC.md](SPEC.md) for the shared rules and [run-matrix.ps1](run-matrix.ps1) for the build/run procedure.
+Workload and digest contract: 100,000 participants/chairs, SplitMix64 seed
+`0x484D494D43483101`, 20 warmup plus 120 measured ticks for each V1–V8 revision.
+The runner executes contender batches serially for both `--threads 1` and
+`--threads 8`, validates every canonical digest and V8 replay, then writes the
+two scorecards here.
 
-Compared: Aibou CoreCLR, Aibou NativeAOT, Rust DOD, Rust Bevy ECS, C# csharpc (LLVM 20).
+## Single-thread scorecard (`--threads 1`)
 
-## V8 scorecard
-
-Each row is V8 (the complete V1–V8 feature set); p50/p99 are per measured tick. Cold startup is a separate process invocation of the startup probe. Binary size is the main executable/module only, not a complete framework deployment.
-
-| Contender | p50 tick (ms) | p99 tick (ms) | Throughput (ticks/s) | Peak RSS (MB) | Managed alloc/tick (B) | Binary (MB) | Cold startup (ms) | Gameplay LOC | V8 digest |
+| Contender | p50 (ms) | p99 (ms) | Ticks/s | Peak RSS (MB) | Alloc/tick (B) | Binary (MB) | Startup (ms) | Gameplay LOC | V8 digest |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| Aibou CoreCLR | 25.795 | 29.692 | 38.69 | 106.02 | 0.00 | 0.01 | 80.85 | 567 | `1AE6DDAA3C17871D` |
-| Aibou NativeAOT | 25.468 | 30.380 | 38.85 | 86.13 | 0.00 | 1.60 | 85.35 | 567 | `1AE6DDAA3C17871D` |
-| Rust DOD | 11.647 | 13.912 | 84.50 | 23.36 | n/a | 0.18 | 18.92 | 514 | `1AE6DDAA3C17871D` |
-| Rust Bevy ECS | 12.781 | 15.335 | 77.01 | 46.62 | n/a | 0.78 | 18.48 | 771 | `1AE6DDAA3C17871D` |
-| C# csharpc (LLVM 20) | 11.803 | 15.405 | 81.63 | 48.15 | n/a | 0.40 | 44.12 | 541 | `1AE6DDAA3C17871D` |
+| Aibou CoreCLR | Not run | — | — | — | — | — | — | — | — |
+| Aibou NativeAOT | Not run | — | — | — | — | — | — | — | — |
+| Aibou csharpc (LLVM 20) | Not run | — | — | — | — | — | — | — | — |
+| Raw C# csharpc (LLVM 20) | Not run | — | — | — | — | — | — | — | — |
+| Rust DOD | Not run | — | — | — | — | — | — | — | — |
+| Rust Bevy ECS | Not run | — | — | — | — | — | — | — | — |
 
-## Cross-contender digest parity
+## Multi-core scorecard (`--threads 8`)
 
-Every measured revision digest matched across all contenders. V8 rollback also matched the forward/replayed digest on each contender.
+| Contender | p50 (ms) | p99 (ms) | Ticks/s | Peak RSS (MB) | Alloc/tick (B) | Binary (MB) | Startup (ms) | Gameplay LOC | V8 digest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| Aibou CoreCLR | Not run | — | — | — | — | — | — | — | — |
+| Aibou NativeAOT | Not run | — | — | — | — | — | — | — | — |
+| Aibou csharpc (LLVM 20) | Not run | — | — | — | — | — | — | — | — |
+| Raw C# csharpc (LLVM 20) | Not run | — | — | — | — | — | — | — | — |
+| Rust DOD | Not run | — | — | — | — | — | — | — | — |
+| Rust Bevy ECS | Not run | — | — | — | — | — | — | — | — |
 
-| Revision | Final FNV-1a digest |
+## Canonical digest targets
+
+These are the expected values enforced by `run-matrix.ps1`, not results from
+this AC-blocked run.
+
+| Revision | Expected FNV-1a |
 |---:|---|
 | V1 | `5DDF00057C6E9F02` |
 | V2 | `1FC34DFD737DB437` |
@@ -33,6 +50,17 @@ Every measured revision digest matched across all contenders. V8 rollback also m
 | V7 | `D68DC125CB29FE02` |
 | V8 | `1AE6DDAA3C17871D` |
 
-Aibou CoreCLR was run in Release with `DOTNET_TieredPGO=1`; NativeAOT used `dotnet publish -c Release -r win-arm64 -p:PublishAot=true`. Rust builds used `--release`.
+## Aibou csharpc status
 
-Lines of gameplay code exclude blank and comment-only lines. For Bevy, LOC includes its entrypoint and the shared simulation kernel.
+**Compiled successfully.** `dotnet build` produced the real
+`csharp-aibou\bin\Release\net11.0\MusicalChairs.Aibou.dll`, referencing both
+`Aibou.Core` and `Aibou.World`; csharpc `-O2` compiled that DLL into
+`csharpc\bin\MusicalChairs.Aibou.Native.exe`. Its `--startup-probe` returned
+`STARTUP_OK`. The csharpc front-end emitted warning `CSLLVM0006` (limited
+stack-trace frames for its implemented BCL members), and no `CSLLVM0001`
+diagnostic.
+
+The separate standalone `Raw C# csharpc (LLVM 20)` source control also compiled
+and passed its startup probe. All six contender startup probes were exercised.
+Full cross-contender digest verification and timing measurements remain gated
+on the AC-powered matrix run.
