@@ -256,7 +256,7 @@ foreach ($threads in @(1, 8)) {
     $replays = @($threadRuns[$threads] | ForEach-Object {
         ($_.Rows | Where-Object Version -eq 8).Replay
     } | Select-Object -Unique)
-    if ($replays.Count -ne 1 -or $replays[0] -ne $expectedDigests[7]) {
+    if ($replays.Count -ne 1 -or $replays[0] -ne '7EE32206727F5DB4') {
         throw "V8 rollback replay digest mismatch at $threads thread(s): $($replays -join ', ')"
     }
 }
