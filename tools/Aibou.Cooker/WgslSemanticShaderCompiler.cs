@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Cryptography;
@@ -17,112 +18,48 @@ internal sealed class WgslSemanticShaderCompiler : IShaderCompiler
 
     private readonly string _nagaExecutable;
     private readonly PrecompiledWgslShaderCompiler _encoder = new();
-    private readonly SemaphoreSlim _slots = new(Math.Max(1, Environment.ProcessorCount - 2));
-    private readonly List<(string SourceHash, Task Check)> _checks = [];
-    private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
-    private string? _passedPath;
-    private volatile bool _failed;
+    private readonly ConcurrentDictionary<string, Lazy<string?>> _checks = new(StringComparer.Ordinal);
+    private readonly Lazy<(string? Path, HashSet<string> Hashes)> _passed;
 
     public WgslSemanticShaderCompiler(string? nagaExecutable = null)
     {
         _nagaExecutable = string.IsNullOrWhiteSpace(nagaExecutable)
             ? Environment.GetEnvironmentVariable(NagaExecutableEnvironmentVariable) ?? "naga"
             : nagaExecutable;
+        _passed = new(LoadPassed);
     }
 
-    /// <summary>Encodes the shader and starts checking it. Call <see cref="CompleteValidation"/> before using the results.</summary>
+    /// <summary>Checks and encodes the shader. Safe to call from several threads; each distinct source is checked once.</summary>
     public ShaderCompileResult Compile(ShaderCompileRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (_checks.Count == 0 && _passedPath is null)
-        {
-            LoadPassed();
-        }
-
         string sourceHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.Source)));
-        if (_seen.Add(sourceHash))
+        if (!_passed.Value.Hashes.Contains(sourceHash) &&
+            _checks.GetOrAdd(sourceHash, _ => new Lazy<string?>(() => FindErrorWithNaga(request))).Value is { } error)
         {
-            // Waiting here also limits how many sources are held in memory.
-            _slots.Wait();
-            _checks.Add((sourceHash, Task.Factory.StartNew(
-                () =>
-                {
-                    try
-                    {
-                        ValidateWithNaga(request);
-                    }
-                    catch
-                    {
-                        _failed = true;
-                        throw;
-                    }
-                    finally
-                    {
-                        _slots.Release();
-                    }
-                },
-                CancellationToken.None,
-                TaskCreationOptions.LongRunning,
-                TaskScheduler.Default)));
-        }
-
-        if (_failed)
-        {
-            CompleteValidation();
+            throw new InvalidDataException(
+                $"Naga semantic validation failed for WGSL shader '{request.Name}' ({request.EntryPoint}): {error}");
         }
 
         return _encoder.Compile(request);
     }
 
-    /// <summary>Waits for every check, remembers the shaders that passed, and throws the first failure in request order.</summary>
-    public void CompleteValidation()
+    /// <summary>Remembers the shaders that passed, so later cooks skip them. Call once all compiles have finished.</summary>
+    public void SavePassed()
     {
-        Task.WhenAll(_checks.Select(static item => item.Check))
-            .ContinueWith(static _ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default)
-            .Wait();
-        SavePassed(_checks.Where(static item => item.Check.IsCompletedSuccessfully).Select(static item => item.SourceHash));
-        Task? failed = _checks.Select(static item => item.Check).FirstOrDefault(static check => check.IsFaulted);
+        string[] lines = [.. _checks
+            .Where(static check => check.Value.IsValueCreated && check.Value.Value is null)
+            .Select(static check => check.Key)];
         _checks.Clear();
-        failed?.GetAwaiter().GetResult();
-    }
-
-    // The file name covers the validator and its arguments, so a different Naga checks everything again.
-    private void LoadPassed()
-    {
-        _passedPath = string.Empty;
-        string identity = GetToolIdentity();
-        if (identity.StartsWith("missing:", StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("1:" + identity)))[..16];
-        _passedPath = Path.Combine(Path.GetTempPath(), "aibou-shader-cook-cache", "wgsl", $"naga-{key}.txt");
-        try
-        {
-            if (File.Exists(_passedPath))
-            {
-                _seen.UnionWith(File.ReadLines(_passedPath).Where(static line => line.Length == SHA256.HashSizeInBytes * 2));
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // Only costs time: the shaders are checked again.
-        }
-    }
-
-    private void SavePassed(IEnumerable<string> sourceHashes)
-    {
-        string[] lines = [.. sourceHashes];
-        if (lines.Length == 0 || string.IsNullOrEmpty(_passedPath))
+        if (lines.Length == 0 || _passed.Value.Path is not { } path)
         {
             return;
         }
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_passedPath)!);
-            File.AppendAllLines(_passedPath, lines);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.AppendAllLines(path, lines);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -130,6 +67,32 @@ internal sealed class WgslSemanticShaderCompiler : IShaderCompiler
         }
     }
 
+    // The file name covers the validator and its arguments, so a different Naga checks everything again.
+    private (string? Path, HashSet<string> Hashes) LoadPassed()
+    {
+        var hashes = new HashSet<string>(StringComparer.Ordinal);
+        string identity = GetToolIdentity();
+        if (identity.StartsWith("missing:", StringComparison.Ordinal))
+        {
+            return (null, hashes);
+        }
+
+        string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("1:" + identity)))[..16];
+        string path = Path.Combine(Path.GetTempPath(), "aibou-shader-cook-cache", "wgsl", $"naga-{key}.txt");
+        try
+        {
+            if (File.Exists(path))
+            {
+                hashes.UnionWith(File.ReadLines(path).Where(static line => line.Length == SHA256.HashSizeInBytes * 2));
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Only costs time: the shaders are checked again.
+        }
+
+        return (path, hashes);
+    }
     public string GetToolIdentity()
     {
         string? executablePath = ResolveExecutablePath(_nagaExecutable);
@@ -142,7 +105,7 @@ internal sealed class WgslSemanticShaderCompiler : IShaderCompiler
         return $"{executablePath}:{Convert.ToHexString(SHA256.HashData(stream))}";
     }
 
-    private void ValidateWithNaga(ShaderCompileRequest request)
+    private string? FindErrorWithNaga(ShaderCompileRequest request)
     {
         var startInfo = new ProcessStartInfo(_nagaExecutable)
         {
@@ -181,16 +144,13 @@ internal sealed class WgslSemanticShaderCompiler : IShaderCompiler
                     $"Naga WGSL validation timed out after {ValidationTimeoutMilliseconds} ms for shader '{request.Name}'.");
             }
             Task.WaitAll(stdout, stderr);
-            if (process.ExitCode != 0)
+            if (process.ExitCode == 0)
             {
-                string diagnostic = stderr.Result.Trim();
-                if (diagnostic.Length == 0)
-                {
-                    diagnostic = stdout.Result.Trim();
-                }
-                throw new InvalidDataException(
-                    $"Naga semantic validation failed for WGSL shader '{request.Name}' ({request.EntryPoint}): {diagnostic}");
+                return null;
             }
+
+            string diagnostic = stderr.Result.Trim();
+            return diagnostic.Length == 0 ? stdout.Result.Trim() : diagnostic;
         }
     }
 

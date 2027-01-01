@@ -140,10 +140,16 @@ dotnet tool run aibou -- cook --project src\Moonlight.Windows\Moonlight.Windows.
 `aibou cook` invokes the SDK's `AibouCookContent` target and prints its package
 directory. `--force` removes that target's `.cook.stamp` before invoking MSBuild.
 
+Cooking uses every CPU core. To leave some free, pass `--jobs` (or `-j`), like
+make: `aibou cook -j 4`. For ordinary builds and publishes, set the
+`AibouCookJobs` property instead, in the project file, on the command line
+(`dotnet publish -p:AibouCookJobs=4`) or as an environment variable. The number
+only changes how long a cook takes, never its output.
+
 The MSBuild integration calls this cooker contract:
 
 ```text
-Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>]
+Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>] [--jobs <count>]
 ```
 
 Exit codes are 0 for success, 1 for cook errors and 2 for usage errors. Errors

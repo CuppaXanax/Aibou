@@ -119,6 +119,7 @@
     <PropertyGroup>
       <_AibouCookerDll>$(AibouCookerPath)</_AibouCookerDll>
       <_AibouCookArguments>cook --source &quot;$(_AibouCookSource)&quot; --output &quot;$(AibouCookOutput)&quot; --target $(AibouCookTarget) --configuration $(AibouCookConfiguration) --dxc &quot;$(AibouDxcExecutable)&quot; --shader-assemblies &quot;$(AibouCookOutput)\.shader-assemblies&quot; --graphics-backends &quot;$(AibouGraphicsBackends)&quot;</_AibouCookArguments>
+      <_AibouCookArguments Condition="'$(AibouCookJobs)' != ''">$(_AibouCookArguments) --jobs $(AibouCookJobs)</_AibouCookArguments>
     </PropertyGroup>
     <Error Condition="!Exists('$(_AibouCookerDll)')"
            Text="Aibou SDK cooker was not found at '$(_AibouCookerDll)'. Reinstall Aibou.Sdk from a complete package." />

@@ -116,7 +116,15 @@ public sealed class SpirvDxcShaderCompiler : IShaderCompiler
                 throw new InvalidOperationException($"DXC produced invalid SPIR-V bytecode for '{request.Name}'.");
             }
 
-            File.Move(temporaryOutputPath, outputPath, overwrite: true);
+            try
+            {
+                File.Move(temporaryOutputPath, outputPath, overwrite: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && File.Exists(outputPath))
+            {
+                // Another compile of the same shader is publishing or reading the same bytes.
+            }
+
             return new ShaderCompileResult(bytecode, key, FromCache: false);
         }
         finally

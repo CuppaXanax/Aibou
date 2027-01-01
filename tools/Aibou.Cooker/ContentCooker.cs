@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -188,14 +189,19 @@ public static class ContentCooker
         string? dxcPath = null,
         GltfSkinningOptions? skinning = null,
         IEnumerable<string>? shaderAssemblies = null,
-        IEnumerable<string>? graphicsBackends = null) =>
-        BuildWithDiagnosticsAsync(
+        IEnumerable<string>? graphicsBackends = null,
+        int? jobCount = null)
+    {
+        var jobs = new CookJobs(jobCount ?? Environment.ProcessorCount);
+        return BuildWithDiagnosticsAsync(
             source,
             output,
             target,
-            CreatePipeline(dxcPath, skinning, shaderAssemblies, graphicsBackends),
+            CreatePipeline(dxcPath, skinning, shaderAssemblies, graphicsBackends, jobs),
             configuration,
-            cancellationToken);
+            cancellationToken,
+            jobs);
+    }
 
     internal static async Task<CookBuildResult> BuildWithDiagnosticsAsync(
         string source,
@@ -203,7 +209,8 @@ public static class ContentCooker
         string target,
         AssetCookingPipeline pipeline,
         string configuration = "Release",
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        CookJobs? jobs = null)
     {
         Activity? activity = EngineDiagnostics.ActivitySource.HasListeners()
             ? EngineDiagnostics.ActivitySource.StartActivity("Aibou.ContentCook")
@@ -237,7 +244,7 @@ public static class ContentCooker
             activity?.SetTag("aibou.cooker.source", Path.GetFullPath(source));
             activity?.SetTag("aibou.cooker.output", Path.GetFullPath(output));
             activity?.SetTag("aibou.cooker.target", target);
-            CookBuildResult result = await BuildCoreAsync(source, output, target, configuration, effectivePipeline, cancellationToken).ConfigureAwait(false);
+            CookBuildResult result = await BuildCoreAsync(source, output, target, configuration, effectivePipeline, jobs ?? CookJobs.Serial, cancellationToken).ConfigureAwait(false);
             activity?.SetTag("aibou.cooker.assets_cooked", result.Cooked);
             activity?.SetTag("aibou.cooker.assets_reused", result.Reused);
             return result;
@@ -260,6 +267,7 @@ public static class ContentCooker
         string target,
         string configuration,
         AssetCookingPipeline pipeline,
+        CookJobs jobs,
         CancellationToken cancellationToken)
     {
         source = Path.GetFullPath(source);
@@ -344,16 +352,13 @@ public static class ContentCooker
         int reused = 0;
         try
         {
-            var states = new Dictionary<string, byte>(PathComparer);
+            await CookAssetsAsync(
+                assets,
+                asset => CookAssetAsync(asset, source, output, target, configuration, pipeline, oldAssets, stagingDirectory, cancellationToken),
+                jobs,
+                cancellationToken).ConfigureAwait(false);
             foreach (SourceAsset asset in assets)
             {
-                await CookAssetAsync(asset, source, output, target, configuration, pipeline, oldAssets, states, stagingDirectory, cancellationToken)
-                    .ConfigureAwait(false);
-                if (!IsSynthetic(asset) && HashFile(asset.FullPath) != asset.SourceSha256)
-                {
-                    throw new AssetCookException(asset.SourcePath, "Source changed while cooking; retry the cook.");
-                }
-
                 if (asset.Reused)
                 {
                     reused++;
@@ -402,14 +407,15 @@ public static class ContentCooker
         string? dxcPath,
         GltfSkinningOptions? skinning,
         IEnumerable<string>? shaderAssemblies,
-        IEnumerable<string>? graphicsBackends) =>
+        IEnumerable<string>? graphicsBackends,
+        CookJobs jobs) =>
         new AssetCookingPipeline()
             .Register(new LevelCooker())
             .Register(new LevelStreamingManifestCooker())
             .Register(new PrefabCooker())
             .Register(new MaterialCooker())
             .Register(new ShaderGraphAssetCooker())
-            .Register(new ShaderArchiveCooker(dxcPath, shaderAssemblies, graphicsBackends))
+            .Register(new ShaderArchiveCooker(dxcPath, shaderAssemblies, graphicsBackends, jobs: jobs))
             .Register(new ValidatedPassthroughCooker(
                 "BakedGiCooker",
                 "baked-gi",
@@ -422,8 +428,8 @@ public static class ContentCooker
                 ".hlsli",
                 ".wgsl",
                 ".wgsli"))
-            .Register(new TextureCooker())
-            .Register(new ModelCooker(skinning ?? new GltfSkinningOptions()))
+            .Register(new TextureCooker(jobs))
+            .Register(new ModelCooker(skinning ?? new GltfSkinningOptions(), jobs))
             .Register(new AudioCooker());
 
     private static SourceAsset[] DiscoverAssets(string source, AssetCookingPipeline pipeline)
@@ -880,6 +886,103 @@ public static class ContentCooker
         }
     }
 
+    /// <summary>Cooks every asset after its dependencies, and throws the failure a one-at-a-time cook would have met first.</summary>
+    private static async Task CookAssetsAsync(
+        SourceAsset[] assets,
+        Func<SourceAsset, Task> cookAsync,
+        CookJobs jobs,
+        CancellationToken cancellationToken)
+    {
+        List<SourceAsset> order = OrderByDependencies(assets);
+        if (jobs.Count == 1)
+        {
+            foreach (SourceAsset asset in order)
+            {
+                await cookAsync(asset).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        var gate = new Lock();
+        int failedIndex = int.MaxValue;
+        ExceptionDispatchInfo? failure = null;
+        var tasks = new Dictionary<SourceAsset, Task<bool>>(order.Count, ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < order.Count; i++)
+        {
+            SourceAsset asset = order[i];
+            tasks.Add(asset, CookInTurnAsync(i, asset, [.. asset.Dependencies.Select(dependency => tasks[dependency.Asset])]));
+        }
+
+        await Task.WhenAll(tasks.Values).ConfigureAwait(false);
+        failure?.Throw();
+
+        async Task<bool> CookInTurnAsync(int index, SourceAsset asset, Task<bool>[] dependencies)
+        {
+            if ((await Task.WhenAll(dependencies).ConfigureAwait(false)).Contains(false))
+            {
+                return false;
+            }
+
+            try
+            {
+                bool cooked = false;
+                await jobs.RunAsync(
+                    async () =>
+                    {
+                        // Earlier assets still run, because one of them may hold the failure to report.
+                        if (index < Volatile.Read(ref failedIndex))
+                        {
+                            await cookAsync(asset).ConfigureAwait(false);
+                            cooked = true;
+                        }
+                    },
+                    cancellationToken).ConfigureAwait(false);
+                return cooked;
+            }
+            catch (Exception exception)
+            {
+                lock (gate)
+                {
+                    if (index < failedIndex)
+                    {
+                        Volatile.Write(ref failedIndex, index);
+                        failure = ExceptionDispatchInfo.Capture(exception);
+                    }
+                }
+
+                return false;
+            }
+        }
+    }
+
+    private static List<SourceAsset> OrderByDependencies(SourceAsset[] assets)
+    {
+        var order = new List<SourceAsset>(assets.Length);
+        var visited = new HashSet<SourceAsset>(ReferenceEqualityComparer.Instance);
+        foreach (SourceAsset asset in assets)
+        {
+            Visit(asset);
+        }
+
+        return order;
+
+        void Visit(SourceAsset asset)
+        {
+            if (!visited.Add(asset))
+            {
+                return;
+            }
+
+            foreach (ResolvedDependency dependency in asset.Dependencies.OrderBy(static item => item.ResolvedPath, StringComparer.Ordinal))
+            {
+                Visit(dependency.Asset);
+            }
+
+            order.Add(asset);
+        }
+    }
+
     private static async Task CookAssetAsync(
         SourceAsset asset,
         string sourceRoot,
@@ -888,24 +991,9 @@ public static class ContentCooker
         string configuration,
         AssetCookingPipeline pipeline,
         IReadOnlyDictionary<string, CookAsset> oldAssets,
-        Dictionary<string, byte> states,
         string stagingDirectory,
         CancellationToken cancellationToken)
     {
-        if (states.TryGetValue(asset.SourcePath, out byte state))
-        {
-            if (state == 2)
-            {
-                return;
-            }
-
-            if (state == 1)
-            {
-                throw new AssetCookException(asset.SourcePath, "Asset dependency cycle detected.");
-            }
-        }
-
-        states[asset.SourcePath] = 1;
         using Activity? activity = EngineDiagnostics.ActivitySource.HasListeners()
             ? EngineDiagnostics.ActivitySource.StartActivity("Aibou.ContentCook.Asset")
             : null;
@@ -913,21 +1001,6 @@ public static class ContentCooker
         activity?.SetTag("aibou.cooker.output", asset.CookedPath);
         activity?.SetTag("aibou.cooker.name", asset.Cooker.Name);
         activity?.SetTag("aibou.cooker.source_bytes", asset.SourceBytes.LongLength);
-        foreach (ResolvedDependency dependency in asset.Dependencies.OrderBy(static item => item.ResolvedPath, StringComparer.Ordinal))
-        {
-            await CookAssetAsync(
-                dependency.Asset,
-                sourceRoot,
-                output,
-                target,
-                configuration,
-                pipeline,
-                oldAssets,
-                states,
-                stagingDirectory,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-        }
-
         asset.CacheKey = CreateCacheKey(asset, target, configuration);
         if (oldAssets.TryGetValue(asset.SourcePath, out CookAsset? previous) &&
             previous.CacheKey == asset.CacheKey &&
@@ -946,7 +1019,7 @@ public static class ContentCooker
                 asset.Reused = true;
                 activity?.SetTag("aibou.cooker.cache_hit", true);
                 activity?.SetTag("aibou.cooker.cooked_bytes", asset.CookedBytes.LongLength);
-                states[asset.SourcePath] = 2;
+                ThrowIfSourceChanged(asset);
                 return;
             }
         }
@@ -1011,7 +1084,15 @@ public static class ContentCooker
                 diagnostic.Column);
         }
 
-        states[asset.SourcePath] = 2;
+        ThrowIfSourceChanged(asset);
+    }
+
+    private static void ThrowIfSourceChanged(SourceAsset asset)
+    {
+        if (!IsSynthetic(asset) && HashFile(asset.FullPath) != asset.SourceSha256)
+        {
+            throw new AssetCookException(asset.SourcePath, "Source changed while cooking; retry the cook.");
+        }
     }
 
     private static string CreateCacheKey(SourceAsset asset, string target, string configuration)

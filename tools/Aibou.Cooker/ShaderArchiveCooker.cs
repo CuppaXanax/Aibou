@@ -249,6 +249,7 @@ internal sealed class ShaderArchiveCooker :
     private readonly string[]? _graphicsBackends;
     private readonly Func<string, IShaderCompiler>? _compilerFactory;
     private readonly string? _nagaExecutable;
+    private readonly CookJobs _jobs;
 
     public string Name => nameof(ShaderArchiveCooker);
     public string AssetType => "shader-archive";
@@ -262,13 +263,15 @@ internal sealed class ShaderArchiveCooker :
         IEnumerable<string>? shaderAssemblies = null,
         IEnumerable<string>? graphicsBackends = null,
         Func<string, IShaderCompiler>? compilerFactory = null,
-        string? nagaExecutable = null)
+        string? nagaExecutable = null,
+        CookJobs? jobs = null)
     {
         _dxcPath = string.IsNullOrWhiteSpace(dxcPath) ? null : Path.GetFullPath(dxcPath);
         _gameShaders = new GameShaderManifest(shaderAssemblies ?? []);
         _graphicsBackends = NormalizeGraphicsBackends(graphicsBackends);
         _compilerFactory = compilerFactory;
         _nagaExecutable = nagaExecutable;
+        _jobs = jobs ?? CookJobs.Serial;
     }
 
     public bool CanCook(string sourcePath) =>
@@ -566,14 +569,23 @@ internal sealed class ShaderArchiveCooker :
         foreach (string format in formats)
         {
             IShaderCompiler compiler = CreateCompiler(format);
-            byte[] backendArchive = ShaderSetCooker.Cook(
-                set,
-                format,
-                shaderTarget,
-                sources,
-                compiler,
-                archiveMetadata);
-            (compiler as WgslSemanticShaderCompiler)?.CompleteValidation();
+            byte[] backendArchive;
+            try
+            {
+                backendArchive = ParallelShaderSetCooker.Cook(
+                    set,
+                    format,
+                    shaderTarget,
+                    sources,
+                    compiler,
+                    archiveMetadata,
+                    _jobs);
+            }
+            finally
+            {
+                (compiler as WgslSemanticShaderCompiler)?.SavePassed();
+            }
+
             if (backendArchive.Length == 0)
             {
                 throw new InvalidDataException($"Cooking the required {format} shader archive produced no output.");
@@ -1258,12 +1270,12 @@ internal sealed class ShaderArchiveCooker :
         return format switch
         {
             "dxil" when OperatingSystem.IsWindowsVersionAtLeast(10) =>
-                new DxcShaderCompiler(path, cache, RHIShaderTarget.Hlsl6_6),
+                new ReachableHlslCompiler(new DxcShaderCompiler(path, cache, RHIShaderTarget.Hlsl6_6)),
             "dxil" => throw new ShaderCookConfigurationException(
                 "DXIL shaders must be cooked on Windows 10 or later.",
                 1,
                 1),
-            "spirv" => new SpirvDxcShaderCompiler(path, cache),
+            "spirv" => new ReachableHlslCompiler(new SpirvDxcShaderCompiler(path, cache)),
             _ => throw new InvalidDataException($"Unsupported shader archive format '{format}'.")
         };
     }

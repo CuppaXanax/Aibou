@@ -2,7 +2,7 @@ using System.Globalization;
 using Aibou.Content.Importers;
 using Aibou.Cooker;
 
-const string usage = "Usage: Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>] [--shader-assemblies <list-file>] [--graphics-backends <D3D12;Vulkan|Vulkan|WebGPU>] [--max-influences <integer >= 4|all>]\n       Aibou.Cooker verify-package --package <dir>";
+const string usage = "Usage: Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web> [--configuration <Debug|Release>] [--dxc <path>] [--shader-assemblies <list-file>] [--graphics-backends <D3D12;Vulkan|Vulkan|WebGPU>] [--max-influences <integer >= 4|all>] [--jobs|-j <integer >= 1>]\n       Aibou.Cooker verify-package --package <dir>";
 if (args.Length == 3 && args[0] == "verify-package" && args[1] == "--package" && !string.IsNullOrWhiteSpace(args[2]))
 {
     try
@@ -17,11 +17,15 @@ if (args.Length == 3 && args[0] == "verify-package" && args[1] == "--package" &&
     }
 }
 
-if (!TryParse(args, out string? source, out string? output, out string? target, out string? configuration, out string? dxcPath, out string? shaderAssemblies, out string? graphicsBackends, out var skinning))
+if (!TryParse(args, out string? source, out string? output, out string? target, out string? configuration, out string? dxcPath, out string? shaderAssemblies, out string? graphicsBackends, out var skinning, out int jobs))
 {
     Console.Error.WriteLine(usage);
     return 2;
 }
+
+// Shader compilers are separate processes, and reading their output needs threads beyond the ones waiting for them.
+ThreadPool.GetMinThreads(out int workerThreads, out int completionThreads);
+ThreadPool.SetMinThreads(Math.Max(workerThreads, Math.Min(jobs, 256) * 4), completionThreads);
 
 try
 {
@@ -33,7 +37,8 @@ try
         dxcPath: dxcPath,
         skinning: skinning,
         shaderAssemblies: shaderAssemblies is null ? [] : File.ReadAllLines(shaderAssemblies),
-        graphicsBackends: graphicsBackends?.Split(';', StringSplitOptions.None));
+        graphicsBackends: graphicsBackends?.Split(';', StringSplitOptions.None),
+        jobCount: jobs);
     foreach (CookSkinningDiagnostic item in result.SkinningDiagnostics)
     {
         SkinInfluenceReductionDiagnostic diagnostic = item.Diagnostic;
@@ -89,8 +94,10 @@ static bool TryParse(
     out string? dxcPath,
     out string? shaderAssemblies,
     out string? graphicsBackends,
-    out GltfSkinningOptions? skinning)
+    out GltfSkinningOptions? skinning,
+    out int jobs)
 {
+    jobs = Environment.ProcessorCount;
     skinning = null;
     source = null;
     output = null;
@@ -107,7 +114,7 @@ static bool TryParse(
     var seen = new HashSet<string>(StringComparer.Ordinal);
     for (int i = 1; i < args.Length; i += 2)
     {
-        string option = args[i];
+        string option = args[i] == "-j" ? "--jobs" : args[i];
         if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]) || !seen.Add(option))
         {
             return false;
@@ -144,6 +151,12 @@ static bool TryParse(
                     return false;
                 }
                 skinning = new GltfSkinningOptions { MaximumInfluences = limit };
+                break;
+            case "--jobs":
+                if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out jobs) || jobs < 1)
+                {
+                    return false;
+                }
                 break;
             default:
                 return false;

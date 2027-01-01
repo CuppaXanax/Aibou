@@ -3,6 +3,8 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BCnEncoder.Encoder;
+using BCnEncoder.Shared;
 using PackagedSdkReplay.Library;
 using Aibou.Audio;
 using Aibou.Content;
@@ -584,6 +586,193 @@ public sealed class ContentCookerTests : IDisposable
     }
 
     [Theory]
+    [InlineData("return Base();", "float Unused() { return Base() * 2.0; }", true)]
+    [InlineData("return Base() * 2.0;", "", false)]
+    [InlineData("return Other();", "float Other() { return 2.0; }", false)]
+    [InlineData("return Base() * SCALE;", "", false)]
+    [InlineData("return Base();", "struct Extra { float Value; };", false)]
+    public void ReachableHlslCompiler_SharesShadersThatDifferOnlyInUnreachableFunctions(string body, string extra, bool shared)
+    {
+        var inner = new RecordingCompiler();
+        var compiler = new ReachableHlslCompiler(inner);
+
+        compiler.Compile(CreateHlslRequest("return Base();", string.Empty, "1"));
+        compiler.Compile(CreateHlslRequest(body, extra, "2"));
+
+        Assert.Equal(shared ? 1 : 2, inner.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("#if SCALE > 1\nfloat Extra() { return 1.0; }\n#endif")]
+    [InlineData("#define TWICE(x) x x")]
+    [InlineData("#define EMPTY\nfloat Extra() EMPTY { return 1.0; }")]
+    [InlineData("/* { */")]
+    [InlineData("float RayQueryOutput;")]
+    public void ReachableHlslCompiler_CompilesSourceItCannotReduceAsWritten(string extra)
+    {
+        var inner = new RecordingCompiler();
+        ShaderCompileRequest request = CreateHlslRequest("return Base();", extra, "1");
+
+        new ReachableHlslCompiler(inner).Compile(request);
+
+        Assert.Same(request, Assert.Single(inner.Requests));
+    }
+
+    [Fact]
+    public void ReachableHlslCompiler_AppliesNamedConditionalsAndReportsErrorsFromTheFullSource()
+    {
+        ShaderCompileRequest request = CreateHlslRequest(
+            "return Base();",
+            "#ifdef SCALE\nfloat Kept;\n#endif\n#ifndef SCALE\nfloat Dropped;\n#endif",
+            "1");
+        var inner = new RecordingCompiler(fails: true);
+
+        Assert.Throws<InvalidOperationException>(() => new ReachableHlslCompiler(inner).Compile(request));
+
+        Assert.Equal(2, inner.Requests.Count);
+        Assert.Contains("Kept", inner.Requests[0].Source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dropped", inner.Requests[0].Source, StringComparison.Ordinal);
+        Assert.Same(request, inner.Requests[1]);
+    }
+
+    private static ShaderCompileRequest CreateHlslRequest(string body, string extra, string scale) => new(
+        "Test",
+        "#line 1 \"Test.hlsl\"\n" +
+        "cbuffer Constants : register(b0)\n{\n    float4 Tint;\n}\n" +
+        "static const float Weights[2] = { 1.0, 2.0 };\n" +
+        "float Base() { return Weights[0]; } // comment\n" +
+        extra + "\n" +
+        "float4 Main() : SV_Target\n{\n    " + body + "\n}\n",
+        "Main",
+        ShaderStage.Pixel,
+        new Dictionary<string, string> { ["SCALE"] = scale });
+
+    private sealed class RecordingCompiler(bool fails = false) : IShaderCompiler
+    {
+        public List<ShaderCompileRequest> Requests { get; } = [];
+
+        public ShaderCompileResult Compile(ShaderCompileRequest request)
+        {
+            Requests.Add(request);
+            return fails
+                ? throw new InvalidOperationException("Broken shader.")
+                : new ShaderCompileResult([1], "key", FromCache: false);
+        }
+    }
+
+    [Theory]
+    [InlineData("0", 2)]
+    [InlineData("many", 2)]
+    [InlineData("2", 0)]
+    public async Task CookerCli_TakesAJobCount(string jobs, int expectedExitCode)
+    {
+        File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
+        var startInfo = new ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        foreach (string argument in (string[])[Path.Combine(AppContext.BaseDirectory, "Aibou.Cooker.dll"), "cook", "--source", Source, "--output", Output, "--target", "web", "-j", jobs])
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(startInfo)!;
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        await stdout;
+        Assert.True(expectedExitCode == process.ExitCode, await stderr);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void CookJobs_RunsNestedWorkAndThrowsTheEarliestFailure(int count)
+    {
+        var jobs = new CookJobs(count);
+        int completed = 0;
+        jobs.For(20, _ => jobs.For(20, _ => Interlocked.Increment(ref completed)));
+        Assert.Equal(400, completed);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => jobs.For(200, i =>
+        {
+            if (i is 5 or 6 or 7)
+            {
+                Thread.Sleep(i == 5 ? 100 : 0);
+                throw new InvalidOperationException($"{i}");
+            }
+        }));
+        Assert.Equal("5", error.Message);
+    }
+
+    [Theory]
+    [InlineData(64, 32)]
+    [InlineData(37, 18)]
+    [InlineData(3, 70)]
+    public void TextureCooker_SharedBlocksMatchEncodingTheWholeImage(int width, int height)
+    {
+        var random = new Random(7);
+        var pixels = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                bool flat = x < width / 2;
+                for (int channel = 0; channel < 4; channel++)
+                {
+                    pixels[(y * width + x) * 4 + channel] = flat ? (byte)(60 * channel + 70) : (byte)random.Next(256);
+                }
+            }
+        }
+
+        foreach (CompressionFormat format in (CompressionFormat[])[CompressionFormat.Bc7, CompressionFormat.Bc5, CompressionFormat.Bc4])
+        {
+            var encoder = new BcEncoder(format);
+            encoder.Options.IsParallel = false;
+            encoder.OutputOptions.GenerateMipMaps = true;
+            encoder.OutputOptions.Quality = CompressionQuality.BestQuality;
+            encoder.InputOptions.Bc4Component = ColorComponent.R;
+            encoder.InputOptions.Bc5Component1 = ColorComponent.R;
+            encoder.InputOptions.Bc5Component2 = ColorComponent.G;
+            Assert.Equal(
+                encoder.EncodeToRawBytes(pixels, width, height, PixelFormat.Rgba32),
+                TextureCooker.EncodeLevels(pixels, width, height, format, new CookJobs(4)));
+        }
+    }
+
+    [Fact]
+    public async Task ParallelCookMatchesSerialCookIncludingShaders()
+    {
+        File.WriteAllBytes(Path.Combine(Source, "model.glb"), SampleAssetGenerator.GeneratePbrGltf2Glb());
+        File.WriteAllBytes(Path.Combine(Source, "tone.wav"), Wav16PcmDecoder.CreateSilentWav());
+        string serial = Path.Combine(_root, "serial");
+        string parallel = Path.Combine(_root, "parallel");
+        await ContentCooker.BuildWithDiagnosticsAsync(Source, serial, "web", jobCount: 1);
+        await ContentCooker.BuildWithDiagnosticsAsync(Source, parallel, "web", jobCount: 8);
+
+        Dictionary<string, byte[]> expected = PackageSnapshot(Path.Combine(serial, "package"));
+        Dictionary<string, byte[]> actual = PackageSnapshot(Path.Combine(parallel, "package"));
+        Assert.Equal(expected.Keys, actual.Keys);
+        Assert.All(expected, file => Assert.True(file.Value.AsSpan().SequenceEqual(actual[file.Key]), file.Key));
+        Assert.Equal(
+            File.ReadAllText(Path.Combine(serial, "cook-manifest.json")),
+            File.ReadAllText(Path.Combine(parallel, "cook-manifest.json")));
+    }
+
+    [Fact]
+    public async Task ParallelCookReportsTheFirstBrokenAsset()
+    {
+        File.WriteAllBytes(Path.Combine(Source, "a.png"), new byte[200_000]);
+        File.WriteAllBytes(Path.Combine(Source, "b.png"), [1]);
+        File.WriteAllBytes(Path.Combine(Source, "c.png"), [1]);
+        AssetCookException error = await Assert.ThrowsAsync<AssetCookException>(() =>
+            ContentCooker.BuildWithDiagnosticsAsync(Source, Output, "web", jobCount: 8));
+        Assert.Equal("a.png", error.Diagnostic.SourcePath);
+    }
+
+    [Theory]
     [InlineData(null, 8)]
     [InlineData("all", 9)]
     [InlineData("6", 6)]
@@ -1019,8 +1208,8 @@ public sealed class ContentCookerTests : IDisposable
                 compiler.Compile(Request("Valid", "return vec4f(1.0);"));
                 compiler.Compile(Request("FirstInvalid", "return missing;"));
                 compiler.Compile(Request("SecondInvalid", "return alsoMissing;"));
-                compiler.CompleteValidation();
             });
+            compiler.SavePassed();
             Assert.Contains("FirstInvalid", error.Message);
         }
 

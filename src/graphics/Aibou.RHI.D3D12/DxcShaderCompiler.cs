@@ -149,11 +149,13 @@ public sealed class DxcShaderCompiler : IShaderCompiler
             return new ShaderCompileResult(File.ReadAllBytes(cacheFile), key, FromCache: true);
         }
 
-        string tempSrc = Path.Combine(_cacheDir, $"{key}.hlsl");
+        string uniqueId = Guid.NewGuid().ToString("N");
+        string tempSrc = Path.Combine(_cacheDir, $"{uniqueId}.hlsl");
+        string tempOutput = Path.Combine(_cacheDir, $"{uniqueId}.dxil.tmp");
         File.WriteAllText(tempSrc, request.Source, Encoding.UTF8);
 
         var args = new StringBuilder();
-        args.Append(System.Globalization.CultureInfo.InvariantCulture, $"-T {target} -E {request.EntryPoint} -Fo \"{cacheFile}\" ");
+        args.Append(System.Globalization.CultureInfo.InvariantCulture, $"-T {target} -E {request.EntryPoint} -Fo \"{tempOutput}\" ");
         if (request.Defines is not null)
         {
             foreach (var kv in request.Defines)
@@ -173,30 +175,48 @@ public sealed class DxcShaderCompiler : IShaderCompiler
             CreateNoWindow = true
         };
 
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to launch DXC at '{_dxcPath}'.");
-        string stdout = proc.StandardOutput.ReadToEnd();
-        string stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit();
-
         try
         {
-            File.Delete(tempSrc);
-        }
-        catch (IOException)
-        {
-            // Temporary-source cleanup is best effort; the compiler result and cache file determine success.
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Temporary-source cleanup is best effort; the compiler result and cache file determine success.
-        }
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to launch DXC at '{_dxcPath}'.");
+            Task<string> stdoutTask = proc.StandardOutput.ReadToEndAsync();
+            Task<string> stderrTask = proc.StandardError.ReadToEndAsync();
+            proc.WaitForExit();
+            string stdout = stdoutTask.GetAwaiter().GetResult();
+            string stderr = stderrTask.GetAwaiter().GetResult();
+            if (proc.ExitCode != 0 || !File.Exists(tempOutput))
+            {
+                throw new InvalidOperationException($"DXC shader compilation failed for '{request.Name}' ({request.EntryPoint}/{target}):\n{stderr}\n{stdout}");
+            }
 
-        if (proc.ExitCode != 0 || !File.Exists(cacheFile))
-        {
-            throw new InvalidOperationException($"DXC shader compilation failed for '{request.Name}' ({request.EntryPoint}/{target}):\n{stderr}\n{stdout}");
-        }
+            byte[] bytecode = File.ReadAllBytes(tempOutput);
+            try
+            {
+                File.Move(tempOutput, cacheFile, overwrite: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && File.Exists(cacheFile))
+            {
+                // Another compile of the same shader is publishing or reading the same bytes.
+            }
 
-        return new ShaderCompileResult(File.ReadAllBytes(cacheFile), key, FromCache: false);
+            return new ShaderCompileResult(bytecode, key, FromCache: false);
+        }
+        finally
+        {
+            TryDeleteScratchFile(tempSrc);
+            TryDeleteScratchFile(tempOutput);
+        }
+    }
+
+    private static void TryDeleteScratchFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Cleanup is best effort; the compiler result determines success.
+        }
     }
 
     private static string GetStagePrefix(ShaderStage stage) => stage switch

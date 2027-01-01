@@ -156,8 +156,9 @@ setter names; attribute strings name the parameters on the template.
 ### Offline cooking and pak delivery
 
 `Aibou.Cooker cook --source <dir> --output <dir> --target <windows|linux|web>
-[--configuration <Debug|Release>]` drives the same registered `IAssetCooker`
-pipeline for every asset kind. Content hashes, cooker version, target, settings and
+[--configuration <Debug|Release>] [--jobs <count>]` drives the same registered
+`IAssetCooker` pipeline for every asset kind. Assets, textures and shaders cook in
+parallel on every core unless `--jobs` sets a lower count; the output is the same either way. Content hashes, cooker version, target, settings and
 dependency hashes determine reuse; cooked bytes are stored in the `objects\`
 content-addressed store and described by `cook-manifest.json`. Runtime hosts consume the target-specific pak layout and
 `package\manifest.json`: desktop uses shared/per-level paks; web uses

@@ -14,16 +14,22 @@ internal static class CookCommand
         };
         Option<string?> rid = new("--rid");
         Option<bool> force = new("--force");
+        Option<int?> jobs = new("--jobs", "-j")
+        {
+            Description = "How many CPU cores to cook with. Defaults to all of them."
+        };
         command.Options.Add(project);
         command.Options.Add(configuration);
         command.Options.Add(rid);
         command.Options.Add(force);
+        command.Options.Add(jobs);
         command.SetAction(async (parseResult, cancellationToken) =>
             await RunAsync(
                 parseResult.GetValue(project),
                 parseResult.GetValue(configuration) ?? "Debug",
                 parseResult.GetValue(rid),
                 parseResult.GetValue(force),
+                parseResult.GetValue(jobs),
                 cancellationToken));
         return command;
     }
@@ -33,8 +39,14 @@ internal static class CookCommand
         string configuration,
         string? rid,
         bool force,
+        int? jobs = null,
         CancellationToken cancellationToken = default)
     {
+        if (jobs < 1)
+        {
+            throw new ArgumentException("--jobs must be at least 1.");
+        }
+
         if (!configuration.Equals("Debug", StringComparison.OrdinalIgnoreCase) &&
             !configuration.Equals("Release", StringComparison.OrdinalIgnoreCase))
         {
@@ -48,6 +60,11 @@ internal static class CookCommand
         if (rid is not null)
         {
             propertyArguments.Add($"-p:RuntimeIdentifier={rid}");
+        }
+
+        if (jobs is not null)
+        {
+            propertyArguments.Add($"-p:AibouCookJobs={jobs}");
         }
 
         string cookOutput = await ResolveCookOutputAsync(project, propertyArguments, projectDirectory, cancellationToken);

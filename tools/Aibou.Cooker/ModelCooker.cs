@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using BCnEncoder.Shared;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Content.Cooking;
@@ -9,16 +11,18 @@ namespace Aibou.Cooker;
 internal sealed class ModelCooker : IAssetCooker
 {
     private readonly IAssetImporter[] _importers;
+    private readonly CookJobs _jobs = CookJobs.Serial;
 
     internal ModelCooker()
         : this(new GltfSkinningOptions())
     {
     }
 
-    internal ModelCooker(GltfSkinningOptions options)
+    internal ModelCooker(GltfSkinningOptions options, CookJobs? jobs = null)
         : this(new GltfAssetImporter(null, options), new VrmAssetImporter(options), new VrmaAssetImporter(), new PmxAssetImporter())
     {
         SkinningOptions = options;
+        _jobs = jobs ?? CookJobs.Serial;
     }
 
     internal GltfSkinningOptions? SkinningOptions { get; }
@@ -86,7 +90,7 @@ internal sealed class ModelCooker : IAssetCooker
 
         AibouModelPackage package = importResult.Package;
 
-        for (int i = 0; i < package.Meshes.Count; i++)
+        _jobs.For(package.Meshes.Count, i =>
         {
             AibouMesh mesh = package.Meshes[i];
             if (mesh.Lods.Length == 0 || mesh.Lods.Any(static lod => lod.Meshlets.Length == 0 && lod.IndexCount > 0))
@@ -129,9 +133,9 @@ internal sealed class ModelCooker : IAssetCooker
             }
 
             package.Meshes[i] = mesh;
-        }
+        });
 
-        CookModelTextures(package, context.TargetPlatform);
+        CookModelTextures(package, context.TargetPlatform, _jobs);
 
         await using var output = new FileStream(
             context.OutputPath,
@@ -153,10 +157,10 @@ internal sealed class ModelCooker : IAssetCooker
             SkinningDiagnostics: importResult.SkinningDiagnostics);
     }
 
-    private static void CookModelTextures(AibouModelPackage package, string target)
+    private static void CookModelTextures(AibouModelPackage package, string target, CookJobs jobs)
     {
         AibouTexture[] sourceTextures = package.Textures.ToArray();
-        var cookedTextures = new List<AibouTexture>(sourceTextures.Length);
+        var requests = new List<(AibouTexture Source, TextureColorSpace ColorSpace)>(sourceTextures.Length);
         var variants = new Dictionary<(int TextureIndex, TextureColorSpace ColorSpace), int>();
         var sourceWasCooked = new bool[sourceTextures.Length];
         foreach (Dictionary<string, int> bindings in package.MaterialTextureIndices)
@@ -174,16 +178,8 @@ internal sealed class ModelCooker : IAssetCooker
                 var key = (sourceIndex, colorSpace);
                 if (!variants.TryGetValue(key, out int cookedIndex))
                 {
-                    AibouTexture source = sourceTextures[sourceIndex];
-                    byte[] ktx2 = TextureCooker.EncodePixels(
-                        source.RgbaPixels,
-                        checked((int)source.Width),
-                        checked((int)source.Height),
-                        source.Name,
-                        target,
-                        colorSpace);
-                    cookedIndex = cookedTextures.Count;
-                    cookedTextures.Add(Ktx2TextureReader.Read(ktx2, source.Name));
+                    cookedIndex = requests.Count;
+                    requests.Add((sourceTextures[sourceIndex], colorSpace));
                     variants.Add(key, cookedIndex);
                     sourceWasCooked[sourceIndex] = true;
                 }
@@ -194,21 +190,56 @@ internal sealed class ModelCooker : IAssetCooker
 
         for (int sourceIndex = 0; sourceIndex < sourceTextures.Length; sourceIndex++)
         {
-            if (sourceWasCooked[sourceIndex])
+            if (!sourceWasCooked[sourceIndex])
             {
-                continue;
+                requests.Add((sourceTextures[sourceIndex], TextureColorSpace.Linear));
             }
+        }
 
-            AibouTexture source = sourceTextures[sourceIndex];
-            byte[] ktx2 = TextureCooker.EncodePixels(
+        // Toon materials often use one image in several slots, and models repeat blank images. Each is encoded once.
+        var imageHashes = new string[requests.Count];
+        jobs.For(requests.Count, i => imageHashes[i] = Convert.ToHexString(SHA256.HashData(requests[i].Source.RgbaPixels)));
+        var images = new List<(AibouTexture Source, CompressionFormat Format)>();
+        var imageIndices = new Dictionary<(string Hash, uint Width, uint Height, CompressionFormat Format), int>();
+        var requestImages = new int[requests.Count];
+        for (int i = 0; i < requests.Count; i++)
+        {
+            (AibouTexture source, TextureColorSpace colorSpace) = requests[i];
+            CompressionFormat format = TextureCooker.GetFormat(source.Name, target, colorSpace);
+            var key = (imageHashes[i], source.Width, source.Height, format);
+            if (!imageIndices.TryGetValue(key, out requestImages[i]))
+            {
+                requestImages[i] = images.Count;
+                imageIndices.Add(key, images.Count);
+                images.Add((source, format));
+            }
+        }
+
+        var encodedImages = new byte[images.Count][][];
+        jobs.For(images.Count, i =>
+        {
+            (AibouTexture source, CompressionFormat format) = images[i];
+            encodedImages[i] = TextureCooker.EncodeLevels(
                 source.RgbaPixels,
                 checked((int)source.Width),
                 checked((int)source.Height),
+                format,
+                jobs);
+        });
+
+        var cookedTextures = new AibouTexture[requests.Count];
+        jobs.For(requests.Count, i =>
+        {
+            (AibouTexture source, TextureColorSpace colorSpace) = requests[i];
+            byte[] ktx2 = TextureCooker.EncodePixels(
+                (int)source.Width,
+                (int)source.Height,
                 source.Name,
                 target,
-                TextureColorSpace.Linear);
-            cookedTextures.Add(Ktx2TextureReader.Read(ktx2, source.Name));
-        }
+                colorSpace,
+                encodedImages[requestImages[i]]);
+            cookedTextures[i] = Ktx2TextureReader.Read(ktx2, source.Name);
+        });
 
         package.Textures.Clear();
         package.Textures.AddRange(cookedTextures);
