@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Aibou.Content\Aibou.Content.csproj" />
+  </ItemGroup>
+</Project>

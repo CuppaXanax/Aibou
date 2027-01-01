@@ -1,0 +1,39 @@
+Aibou.Modeling.Studio.Photo
+Aibou.Modeling.Studio.Photo.SpanAt(int row, int tolerance = 24) -> (int Left, int Right)
+Aibou.Modeling.Studio.Photo.Compare(Aibou.Modeling.Studio.Photo! drawing, string! path) -> double
+Aibou.Modeling.Studio.Photo.Photo(int size, byte[]! pixels) -> void
+Aibou.Modeling.Studio.Photo.Pixels.get -> byte[]!
+Aibou.Modeling.Studio.Photo.Save(string! path) -> void
+Aibou.Modeling.Studio.Photo.Size.get -> int
+Aibou.Modeling.Studio.PhotoStudio
+Aibou.Modeling.Studio.PhotoStudio.Background.get -> System.Numerics.Vector3
+Aibou.Modeling.Studio.PhotoStudio.Background.init -> void
+Aibou.Modeling.Studio.PhotoStudio.Key.get -> System.Numerics.Vector3
+Aibou.Modeling.Studio.PhotoStudio.Key.init -> void
+Aibou.Modeling.Studio.PhotoStudio.OutlinePixels.get -> float
+Aibou.Modeling.Studio.PhotoStudio.OutlinePixels.init -> void
+Aibou.Modeling.Studio.PhotoStudio.PhotoStudio() -> void
+Aibou.Modeling.Studio.PhotoStudio.SamplesPerAxis.get -> int
+Aibou.Modeling.Studio.PhotoStudio.SamplesPerAxis.init -> void
+Aibou.Modeling.Studio.PhotoStudio.Shoot(Aibou.Modeling.Studio.StudioView view, System.Collections.Generic.IReadOnlyList<Aibou.Content.Assets.AibouMesh!>! parts, System.Func<Aibou.Shaders.SurfaceValues, Aibou.Shaders.LightValues, Aibou.Shaders.Float3>! shade, System.Func<Aibou.Content.Assets.AibouVertex, System.Numerics.Vector3>? deform = null) -> Aibou.Modeling.Studio.Photo!
+Aibou.Modeling.Studio.PhotoStudio.Size.get -> int
+Aibou.Modeling.Studio.PhotoStudio.Size.init -> void
+Aibou.Modeling.Studio.StudioView
+Aibou.Modeling.Studio.StudioView.CenterX.get -> float
+Aibou.Modeling.Studio.StudioView.CenterX.init -> void
+Aibou.Modeling.Studio.StudioView.CenterY.get -> float
+Aibou.Modeling.Studio.StudioView.CenterY.init -> void
+Aibou.Modeling.Studio.StudioView.Degrees.get -> float
+Aibou.Modeling.Studio.StudioView.Degrees.init -> void
+Aibou.Modeling.Studio.StudioView.Direction.get -> System.Numerics.Vector3
+Aibou.Modeling.Studio.StudioView.Fov.get -> float
+Aibou.Modeling.Studio.StudioView.Fov.init -> void
+Aibou.Modeling.Studio.StudioView.Height.get -> float
+Aibou.Modeling.Studio.StudioView.Height.init -> void
+Aibou.Modeling.Studio.StudioView.Name.get -> string!
+Aibou.Modeling.Studio.StudioView.Name.init -> void
+Aibou.Modeling.Studio.StudioView.StudioView() -> void
+Aibou.Modeling.Studio.StudioView.StudioView(string! Name, float Degrees, float CenterY, float Height, float CenterX = 0, float Fov = 5) -> void
+static Aibou.Modeling.Studio.Photo.ConvertSheet(string! source, string! destination) -> string!
+static Aibou.Modeling.Studio.Photo.Crop(string! path, int width, double x, double y, double span, bool mirror = false) -> Aibou.Modeling.Studio.Photo!
+static Aibou.Modeling.Studio.StudioView.Orbit(string! prefix, System.Collections.Generic.IEnumerable<int>! angles, float center, float height) -> System.Collections.Generic.IEnumerable<Aibou.Modeling.Studio.StudioView>!
