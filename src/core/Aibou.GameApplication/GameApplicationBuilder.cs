@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using Aibou.Core.Hosting;
 using Aibou.Core.Time;
 
@@ -13,12 +14,17 @@ public sealed class GameApplicationBuilder
             .ToArray();
     private GameApplicationConfiguration? _configurationSnapshot;
     private readonly AibouRunArgumentException? _runArgumentException;
+    private readonly SessionRecording? _replay;
 
     private GameApplicationBuilder(string[] args)
     {
         try
         {
             RunOptions = AibouRunOptions.Parse(args);
+            if (RunOptions.ReplayPath is not null)
+            {
+                _replay = LoadReplay(RunOptions.ReplayPath);
+            }
         }
         catch (AibouRunArgumentException exception)
         {
@@ -178,7 +184,25 @@ public sealed class GameApplicationBuilder
             FixedDeltaTime = (float)snapshot.FixedDeltaTimeSeconds,
             MaxDeltaTime = (float)snapshot.MaxDeltaTimeSeconds
         });
-        return new GameApplication(snapshot, HostBuilder.Build(), _runArgumentException);
+        HostBuilder.TryAddSingleton(_ => new SimulationRandom(ResolveSeed()));
+        return new GameApplication(snapshot, HostBuilder.Build(), _runArgumentException, _replay);
+    }
+
+    // Only normal play is unpredictable by default; verify and session runs repeat unless told otherwise.
+    private int ResolveSeed() => _replay?.Seed
+        ?? RunOptions.Seed
+        ?? (RunOptions.Mode == AibouRunMode.Normal ? RandomNumberGenerator.GetInt32(int.MaxValue) : 1);
+
+    private static SessionRecording LoadReplay(string path)
+    {
+        try
+        {
+            return SessionRecording.Load(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            throw new AibouRunArgumentException("--aibou-replay", $"Invalid --aibou-replay; {exception.Message}");
+        }
     }
 
     private void EnsureConfigurationNotFrozen()

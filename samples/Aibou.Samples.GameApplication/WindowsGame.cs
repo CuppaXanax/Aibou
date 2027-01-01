@@ -69,6 +69,7 @@ public static class WindowsGame
             })
             .AddUiOverlay()
             .UseFrameMiddleware(services => new GameLoop(game, services));
+        builder.AddSingleton<ISessionInspector>(new GameInspector(game));
         builder.AddSubsystem(services => new GameStartupSubsystem(game, services, prefix), "Default", executionOrder: 101);
         return app.Build();
     }

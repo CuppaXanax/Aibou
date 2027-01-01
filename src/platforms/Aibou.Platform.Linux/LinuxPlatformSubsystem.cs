@@ -8,7 +8,8 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
 {
     private readonly Sdl3Native? _sdl;
     private readonly bool _initializedVideoSubsystem;
-    private readonly LinuxInputState _input;
+    private readonly LinuxInputState? _nativeInput;
+    private readonly IInputState _input;
     private readonly IWindow _window;
     private readonly LinuxAccessibilitySettings _accessibilitySettings;
     private readonly LinuxAccessibilityTransport _accessibilityTransport;
@@ -42,14 +43,15 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
     {
     }
 
-    internal LinuxPlatformSubsystem(WindowOptions options, bool windowless)
+    internal LinuxPlatformSubsystem(WindowOptions options, bool windowless, IInputState? windowlessInput = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (windowless)
         {
             _sdl = null;
-            _input = new LinuxInputState(null);
-            _window = new WindowlessWindow(options);
+            _nativeInput = windowlessInput is null ? new LinuxInputState(null) : null;
+            _input = windowlessInput ?? _nativeInput!;
+            _window = new WindowlessWindow(options, hasFocus: windowlessInput is not null);
             _accessibilitySettings = new LinuxAccessibilitySettings(_window);
             _accessibilityTransport = new LinuxAccessibilityTransport(
                 enabled: false,
@@ -60,10 +62,11 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
 
         _sdl = Sdl3Native.TryLoad();
         _initializedVideoSubsystem = _sdl is not null && InitializeVideo(_sdl);
-        _input = new LinuxInputState(_sdl);
+        _nativeInput = new LinuxInputState(_sdl);
+        _input = _nativeInput;
         try
         {
-            _window = new LinuxWindow(options, _input, _sdl);
+            _window = new LinuxWindow(options, _nativeInput, _sdl);
             _accessibilitySettings = new LinuxAccessibilitySettings(_window);
             var nativeWindow = (LinuxWindow)_window;
             _accessibilityTransport = new LinuxAccessibilityTransport(
@@ -77,7 +80,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         }
         catch
         {
-            _input.Dispose();
+            _nativeInput.Dispose();
             if (_sdl is not null)
             {
                 if (_initializedVideoSubsystem)
@@ -120,7 +123,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         _disposed = true;
         _accessibilityTransport.Dispose();
         _window.Dispose();
-        _input.Dispose();
+        _nativeInput?.Dispose();
         _accessibilitySettings.Dispose();
         if (_sdl is not null)
         {
@@ -132,7 +135,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         }
     }
 
-    private sealed class WindowlessWindow(WindowOptions options) : IWindow, IDropTargetHost
+    private sealed class WindowlessWindow(WindowOptions options, bool hasFocus) : IWindow, IDropTargetHost
     {
         public nint NativeHandle => nint.Zero;
         public uint Width => options.Width;
@@ -141,7 +144,7 @@ public sealed unsafe class LinuxPlatformSubsystem : IPlatformSubsystem
         public bool IsClosing => false;
         public CursorMode CursorMode { get; set; }
         public bool IsCursorCaptured => false;
-        public bool HasFocus => false;
+        public bool HasFocus => hasFocus;
         public IDropTarget? DropTarget { get; set; }
         public bool PumpEvents() => true;
         public bool TryConsumeResize(out uint width, out uint height)

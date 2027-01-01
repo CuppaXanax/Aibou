@@ -63,6 +63,8 @@ public static class RendererHostExtensions
             executionOrder: -99);
         builder.AddSingleton<IAibouRunCheck>(sp => new RendererRunCheck(
             sp.GetRequiredService<RendererSubsystem>()));
+        builder.AddSingleton<ISessionFrameCapture>(sp => new RendererFrameCapture(
+            sp.GetRequiredService<RendererSubsystem>()));
         return builder;
     }
 

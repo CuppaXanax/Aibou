@@ -22,6 +22,9 @@ public sealed class ComponentTable<T> : IComponentTable where T : unmanaged
 
     internal long StructuralVersion => _structuralVersion;
     long IComponentTable.StructuralVersion => _structuralVersion;
+    Type IComponentTable.ComponentType => typeof(T);
+    int IComponentTable.ComponentSize => Unsafe.SizeOf<T>();
+    object IComponentTable.GetBoxed(EntityId id) => GetReadOnlyRef(id);
 
     /// <summary>Gets the number of entities that currently have a component in this table.</summary>
     public int Count

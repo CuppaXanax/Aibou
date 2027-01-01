@@ -754,3 +754,53 @@ static Aibou.Core.Math.Color4.Transparent.get -> Aibou.Core.Math.Color4
 static Aibou.Core.Math.Color4.White.get -> Aibou.Core.Math.Color4
 static Aibou.Core.Math.Transform.Identity.get -> Aibou.Core.Math.Transform
 static Aibou.Core.Math.Transform2D.Identity.get -> Aibou.Core.Math.Transform2D
+Aibou.Core.Hosting.AibouRunMode.Session = 2 -> Aibou.Core.Hosting.AibouRunMode
+Aibou.Core.Hosting.AibouRunOptions.Seed.get -> int?
+Aibou.Core.Hosting.AibouRunOptions.Seed.init -> void
+Aibou.Core.Hosting.AibouRunOptions.SessionName.get -> string?
+Aibou.Core.Hosting.AibouRunOptions.SessionName.init -> void
+Aibou.Core.Hosting.AibouRunOptions.RecordPath.get -> string?
+Aibou.Core.Hosting.AibouRunOptions.RecordPath.init -> void
+Aibou.Core.Hosting.AibouRunOptions.ReplayPath.get -> string?
+Aibou.Core.Hosting.AibouRunOptions.ReplayPath.init -> void
+Aibou.Core.Hosting.ISessionChoices
+Aibou.Core.Hosting.ISessionChoices.Choose(int index) -> void
+Aibou.Core.Hosting.ISessionChoices.Current.get -> System.Collections.Generic.IReadOnlyList<Aibou.Core.Hosting.SessionChoice>!
+Aibou.Core.Hosting.ISessionFrameCapture
+Aibou.Core.Hosting.ISessionFrameCapture.WritePng(System.IO.Stream! destination) -> Aibou.Core.Hosting.SessionFrameInfo
+Aibou.Core.Hosting.ISessionInput
+Aibou.Core.Hosting.ISessionInput.IsSupported(string! name) -> bool
+Aibou.Core.Hosting.ISessionInput.NextFrame(System.Collections.Generic.IReadOnlyList<string!>! held, System.Numerics.Vector2? pointer) -> void
+Aibou.Core.Hosting.ISessionInspector
+Aibou.Core.Hosting.ISessionInspector.Name.get -> string!
+Aibou.Core.Hosting.ISessionInspector.Write(System.Text.Json.Utf8JsonWriter! writer, Aibou.Core.Hosting.SessionInspectRequest request) -> void
+Aibou.Core.Hosting.SessionChoice
+Aibou.Core.Hosting.SessionChoice.SessionChoice() -> void
+Aibou.Core.Hosting.SessionChoice.SessionChoice(string! Id, string! Text) -> void
+Aibou.Core.Hosting.SessionChoice.Id.get -> string!
+Aibou.Core.Hosting.SessionChoice.Id.init -> void
+Aibou.Core.Hosting.SessionChoice.Text.get -> string!
+Aibou.Core.Hosting.SessionChoice.Text.init -> void
+Aibou.Core.Hosting.SessionFrameInfo
+Aibou.Core.Hosting.SessionFrameInfo.SessionFrameInfo() -> void
+Aibou.Core.Hosting.SessionFrameInfo.SessionFrameInfo(int Width, int Height, int DroppedDraws) -> void
+Aibou.Core.Hosting.SessionFrameInfo.Width.get -> int
+Aibou.Core.Hosting.SessionFrameInfo.Width.init -> void
+Aibou.Core.Hosting.SessionFrameInfo.Height.get -> int
+Aibou.Core.Hosting.SessionFrameInfo.Height.init -> void
+Aibou.Core.Hosting.SessionFrameInfo.DroppedDraws.get -> int
+Aibou.Core.Hosting.SessionFrameInfo.DroppedDraws.init -> void
+Aibou.Core.Hosting.SessionInspectRequest
+Aibou.Core.Hosting.SessionInspectRequest.SessionInspectRequest() -> void
+Aibou.Core.Hosting.SessionInspectRequest.SessionInspectRequest(bool Components = false, string? Entity = null) -> void
+Aibou.Core.Hosting.SessionInspectRequest.Components.get -> bool
+Aibou.Core.Hosting.SessionInspectRequest.Components.init -> void
+Aibou.Core.Hosting.SessionInspectRequest.Entity.get -> string?
+Aibou.Core.Hosting.SessionInspectRequest.Entity.init -> void
+Aibou.Core.Time.SimulationRandom
+Aibou.Core.Time.SimulationRandom.SimulationRandom(int seed) -> void
+Aibou.Core.Time.SimulationRandom.Seed.get -> int
+Aibou.Core.Time.SimulationRandom.NextUInt32() -> uint
+Aibou.Core.Time.SimulationRandom.Next(int maxExclusive) -> int
+Aibou.Core.Time.SimulationRandom.Next(int minInclusive, int maxExclusive) -> int
+Aibou.Core.Time.SimulationRandom.NextSingle() -> float

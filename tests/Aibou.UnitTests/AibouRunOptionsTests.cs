@@ -25,6 +25,18 @@ public sealed class AibouRunOptionsTests
         Assert.Equal("verify.json", options.ResultPath);
     }
 
+    [Fact]
+    public void Parse_accepts_session_options()
+    {
+        AibouRunOptions options = AibouRunOptions.Parse(
+            ["--aibou-run", "session", "--aibou-session", "game", "--aibou-seed", "-5", "--aibou-record", "run.json"]);
+
+        Assert.Equal(AibouRunMode.Session, options.Mode);
+        Assert.Equal("game", options.SessionName);
+        Assert.Equal(-5, options.Seed);
+        Assert.Equal("run.json", options.RecordPath);
+    }
+
     [Theory]
     [InlineData("--aibou-unknown")]
     [InlineData("--aibou-frames")]
@@ -38,6 +50,13 @@ public sealed class AibouRunOptionsTests
     [InlineData("--aibou-run")]
     [InlineData("--aibou-run", "invalid")]
     [InlineData("--aibou-run", "verify", "--aibou-frames", "1", "--aibou-frames", "2")]
+    [InlineData("--aibou-run", "session")]
+    [InlineData("--aibou-session", "game")]
+    [InlineData("--aibou-seed", "many")]
+    [InlineData("--aibou-record", "run.json")]
+    [InlineData("--aibou-replay", "run.json")]
+    [InlineData("--aibou-run", "session", "--aibou-session", "game", "--aibou-replay", "a.json", "--aibou-seed", "1")]
+    [InlineData("--aibou-run", "session", "--aibou-session", "game", "--aibou-replay", "a.json", "--aibou-record", "b.json")]
     public void Parse_rejects_invalid_or_verify_only_arguments(params string[] args)
     {
         AibouRunArgumentException exception = Assert.Throws<AibouRunArgumentException>(

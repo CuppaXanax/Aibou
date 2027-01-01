@@ -36,6 +36,8 @@ Do not hide the service cost or introduce a second scheduler.
    parameter edits, profiling, screenshots, video and tests through a CLI
    with structured errors and exit status. A notebook, editor, CI job or
    coding agent consumes the same operations. No bespoke AI runtime.
+   [ADR-0039](ADR-0039-live-game-sessions.md) delivers frame stepping,
+   inspection, input replay and screenshots.
 4. **Publish.** A toy manifest names the entry point, description, thumbnail,
    controls, asset and backend requirements. Cook and validate a release
    build before publishing to the browser Arcade. Reject native-only

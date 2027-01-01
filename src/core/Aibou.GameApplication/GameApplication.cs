@@ -10,17 +10,21 @@ public sealed class GameApplication : IDisposable, IAsyncDisposable
 {
     private readonly GameApplicationConfiguration _configuration;
     private readonly IAibouHost _host;
+    private static readonly TimeSpan SessionResponseTimeout = TimeSpan.FromSeconds(30);
     private readonly AibouRunArgumentException? _runArgumentException;
+    private readonly SessionRecording? _replay;
     private bool _started;
 
     internal GameApplication(
         GameApplicationConfiguration configuration,
         IAibouHost host,
-        AibouRunArgumentException? runArgumentException = null)
+        AibouRunArgumentException? runArgumentException = null,
+        SessionRecording? replay = null)
     {
         _configuration = configuration;
         _host = host;
         _runArgumentException = runArgumentException;
+        _replay = replay;
     }
 
     /// <summary>Gets the effective application configuration.</summary>
@@ -84,20 +88,55 @@ public sealed class GameApplication : IDisposable, IAsyncDisposable
             return 2;
         }
 
-        if (_host.Services.GetRequiredService<AibouRunOptions>().Mode == AibouRunMode.Verify)
+        AibouRunOptions options = _host.Services.GetRequiredService<AibouRunOptions>();
+        if (options.Mode == AibouRunMode.Verify)
         {
             return RunVerify();
         }
 
         try
         {
-            Run(cancellationToken);
+            if (options.Mode == AibouRunMode.Session)
+            {
+                RunSession(options.SessionName!, cancellationToken);
+            }
+            else
+            {
+                Run(cancellationToken);
+            }
             return 0;
         }
         catch (Exception exception)
         {
             Console.Error.WriteLine(exception);
             return 1;
+        }
+    }
+
+    private void RunSession(string pipeName, CancellationToken cancellationToken)
+    {
+        if (OperatingSystem.IsBrowser())
+        {
+            throw new PlatformNotSupportedException("Session mode needs a desktop platform.");
+        }
+
+        // Open the pipe before starting the game, so a client can be told why startup failed.
+        using var server = new SessionServer(pipeName);
+        var runner = new SessionRunner(this, _replay);
+        runner.Start();
+        while (!runner.Ended)
+        {
+            SessionCall call;
+            try
+            {
+                call = server.Take(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            call.Respond(runner.Execute(call.Request, call.CancellationToken));
+            call.Delivered.Wait(SessionResponseTimeout, CancellationToken.None);
         }
     }
 

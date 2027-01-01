@@ -485,6 +485,14 @@ public sealed class EntityWorld : IEngineSubsystem, IWorldOriginShiftListener
     public string GetName(EntityId id) =>
         IsAlive(id) && _names.TryGetValue(id.SlotIndex, out var name) ? name : string.Empty;
 
+    internal IComponentTable[] SnapshotTables()
+    {
+        lock (_tableLock)
+        {
+            return [.. _tableList];
+        }
+    }
+
     /// <summary>Returns the component table for <typeparamref name="T"/>, creating it on first access.</summary>
     public ComponentTable<T> Table<T>() where T : unmanaged
     {

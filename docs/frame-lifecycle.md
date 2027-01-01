@@ -117,7 +117,7 @@ The host disposes only the instances it created from factories. Instances regist
 
 - `RunFrames` advances a fixed number of frames with the configured fixed delta, which makes runs deterministic. Use it for tests and verification.
 - `Run` measures wall-clock time and advances with a clamped variable delta until exit is requested or the token is cancelled. `Run` does not stop the host; disposing the application does.
-- `RunMain` is a process entry helper that maps argument errors, verification runs (`AibouRunMode.Verify` with registered `IAibouRunCheck` instances), and unhandled exceptions to exit codes.
+- `RunMain` is a process entry helper that maps argument errors, verification runs (`AibouRunMode.Verify` with registered `IAibouRunCheck` instances), [live sessions](live-session.md) (`AibouRunMode.Session`, which ticks only when a client asks), and unhandled exceptions to exit codes.
 
 For signatures, defaults, and exceptions, see the XML documentation for `AibouHostBuilder`, `AibouHost`, `GameApplicationBuilder`, and `GameApplication`.
 

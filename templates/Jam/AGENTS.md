@@ -35,7 +35,24 @@ Use test-driven development: add a focused unit test or Given/When/Then
 `GameScenario`, implement the gameplay change, then run
 `dotnet test <Game>.slnx -c Release` to execute both UnitTests and GameTests.
 Run `dotnet build src/<Game>.Windows/<Game>.Windows.csproj -c Debug` after
-desktop-host changes. Use `dotnet tool run aibou -- publish --project <project> --rid
+desktop-host changes.
+
+See the result before calling a change done. These commands drive the real game
+without a window; add `--json` to any of them for structured output and errors:
+
+```text
+dotnet tool run aibou -- play --project src/<Game>.Windows/<Game>.Windows.csproj
+dotnet tool run aibou -- advance --frames 60 --hold Right
+dotnet tool run aibou -- inspect
+dotnet tool run aibou -- capture --output artifacts/frame.png
+dotnet tool run aibou -- stop
+```
+
+On Linux, use the `<Game>.Linux` project. `GameInspector.cs` controls the game
+state that `inspect` shows. Use the `SimulationRandom` service for gameplay
+randomness so `play --record` and `play --replay` repeat exactly.
+
+Use `dotnet tool run aibou -- publish --project <project> --rid
 <win-x64|linux-x64|browser-wasm>` to create and verify a distributable build.
 The Web publish also runs a browser smoke test. Pushes and pull requests run the
 GitHub Actions preview; after a push, open the `GitHub Pages` deployment URL in

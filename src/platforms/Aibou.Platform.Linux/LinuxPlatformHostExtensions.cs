@@ -1,4 +1,5 @@
 using Aibou.Core.Hosting;
+using Aibou.Input;
 using Aibou.Platform;
 
 namespace Aibou.Platform.Linux;
@@ -13,9 +14,15 @@ public static class LinuxPlatformHostExtensions
         var options = new WindowOptions();
         configure?.Invoke(options);
         builder.AddSingleton(options);
-        builder.AddSubsystem(services => new LinuxPlatformSubsystem(
-            options,
-            services.GetService<AibouRunOptions>()?.Mode == AibouRunMode.Verify));
+        builder.AddSingleton<ISessionInput>(_ => new SimulatedInputState());
+        builder.AddSubsystem(services =>
+        {
+            AibouRunMode mode = services.GetService<AibouRunOptions>()?.Mode ?? AibouRunMode.Normal;
+            return new LinuxPlatformSubsystem(
+                options,
+                windowless: mode != AibouRunMode.Normal,
+                mode == AibouRunMode.Session ? (IInputState)services.GetRequiredService<ISessionInput>() : null);
+        });
         builder.AddSingleton<IPlatformSubsystem>(services => services.GetRequiredService<LinuxPlatformSubsystem>());
         builder.AddSingleton<IWindow>(services => services.GetRequiredService<LinuxPlatformSubsystem>().Window);
         builder.AddSingleton<IInputState>(services => services.GetRequiredService<LinuxPlatformSubsystem>().Input);

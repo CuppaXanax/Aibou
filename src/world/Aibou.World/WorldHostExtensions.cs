@@ -10,6 +10,7 @@ public static class WorldHostExtensions
     {
         builder.AddSubsystem(_ => new EntityWorld(maxEntities, space));
         builder.AddSingleton(services => services.GetRequiredService<EntityWorld>().Frames);
+        builder.AddSingleton<ISessionInspector>(services => new WorldSessionInspector(services.GetRequiredService<EntityWorld>()));
         return builder;
     }
 

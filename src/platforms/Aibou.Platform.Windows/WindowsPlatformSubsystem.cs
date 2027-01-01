@@ -8,7 +8,7 @@ namespace Aibou.Platform.Windows;
 public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
 {
     private readonly IWindow _window;
-    private readonly WindowsInputState _input;
+    private readonly IInputState _input;
     private readonly WindowsAccessibilitySettings _accessibilitySettings;
     private readonly IClipboard _clipboard;
     private readonly WindowsAccessibilityTransport _accessibilityTransport;
@@ -35,10 +35,19 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
     {
     }
 
-    internal WindowsPlatformSubsystem(WindowOptions options, bool windowless)
+    internal WindowsPlatformSubsystem(WindowOptions options, bool windowless, IInputState? windowlessInput = null)
     {
-        _input = new WindowsInputState();
-        _window = windowless ? new WindowlessWindow(options) : new Win32Window(options, _input);
+        if (windowless)
+        {
+            _input = windowlessInput ?? new WindowsInputState();
+            _window = new WindowlessWindow(options, hasFocus: windowlessInput is not null);
+        }
+        else
+        {
+            var input = new WindowsInputState();
+            _input = input;
+            _window = new Win32Window(options, input);
+        }
         _accessibilitySettings = new WindowsAccessibilitySettings(_window);
         _clipboard = new WindowsClipboard(_window.NativeHandle);
         _accessibilityTransport = new WindowsAccessibilityTransport(_window);
@@ -69,7 +78,7 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
         _window.Dispose();
     }
 
-    private sealed class WindowlessWindow(WindowOptions options) : IWindow, IDropTargetHost
+    private sealed class WindowlessWindow(WindowOptions options, bool hasFocus) : IWindow, IDropTargetHost
     {
         public nint NativeHandle => nint.Zero;
         public uint Width => options.Width;
@@ -78,7 +87,7 @@ public sealed class WindowsPlatformSubsystem : IPlatformSubsystem
         public bool IsClosing => false;
         public CursorMode CursorMode { get; set; }
         public bool IsCursorCaptured => false;
-        public bool HasFocus => false;
+        public bool HasFocus => hasFocus;
         public IDropTarget? DropTarget { get; set; }
         public bool PumpEvents() => true;
         public bool TryConsumeResize(out uint width, out uint height)

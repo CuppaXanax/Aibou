@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Aibou.UI" />
+    <InternalsVisibleTo Include="Aibou.GameTest.Rendering" />
     <InternalsVisibleTo Include="Aibou.Rendering.Outdoors" />
     <InternalsVisibleTo Include="Aibou.Rendering.VirtualGeometry" />
     <InternalsVisibleTo Include="Aibou.Rendering.PathTracing" />

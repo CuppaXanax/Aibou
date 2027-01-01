@@ -1,4 +1,5 @@
 using Aibou.Core.Hosting;
+using Aibou.Input;
 
 namespace Aibou.Platform.Windows;
 
@@ -13,9 +14,15 @@ public static class WindowsPlatformHostExtensions
         var opts = new WindowOptions();
         configure?.Invoke(opts);
         builder.AddSingleton(opts);
-        builder.AddSubsystem(services => new WindowsPlatformSubsystem(
-            opts,
-            services.GetService<AibouRunOptions>()?.Mode == AibouRunMode.Verify));
+        builder.AddSingleton<ISessionInput>(_ => new SimulatedInputState());
+        builder.AddSubsystem(services =>
+        {
+            AibouRunMode mode = services.GetService<AibouRunOptions>()?.Mode ?? AibouRunMode.Normal;
+            return new WindowsPlatformSubsystem(
+                opts,
+                windowless: mode != AibouRunMode.Normal,
+                mode == AibouRunMode.Session ? (IInputState)services.GetRequiredService<ISessionInput>() : null);
+        });
         builder.AddSingleton<IPlatformSubsystem>(sp => sp.GetRequiredService<WindowsPlatformSubsystem>());
         builder.AddSingleton<IWindow>(sp => sp.GetRequiredService<WindowsPlatformSubsystem>().Window);
         builder.AddSingleton<IInputState>(sp => sp.GetRequiredService<WindowsPlatformSubsystem>().Input);

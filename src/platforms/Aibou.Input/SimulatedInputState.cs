@@ -1,4 +1,5 @@
 using System.Numerics;
+using Aibou.Core.Hosting;
 using Aibou.Platform;
 
 namespace Aibou.Input;
@@ -6,7 +7,7 @@ namespace Aibou.Input;
 /// <summary>
 /// Provides a zero-allocation virtual <see cref="IInputState"/> implementation for automated tests, replays, and headless bots.
 /// </summary>
-public sealed class SimulatedInputState : IInputState
+public sealed class SimulatedInputState : IInputState, ISessionInput
 {
     private readonly bool[] _currentKeys = new bool[256];
     private readonly bool[] _previousKeys = new bool[256];
@@ -105,6 +106,53 @@ public sealed class SimulatedInputState : IInputState
         Array.Copy(_currentMouseButtons, _previousMouseButtons, 3);
         _mouseDelta = Vector2.Zero;
         _scrollDelta = 0f;
+    }
+
+    bool ISessionInput.IsSupported(string name) =>
+        TryParseMouseButton(name, out _) || TryParseKey(name, out _);
+
+    void ISessionInput.NextFrame(IReadOnlyList<string> held, Vector2? pointer)
+    {
+        NextFrame();
+        Array.Clear(_currentKeys);
+        Array.Clear(_currentMouseButtons);
+        foreach (string name in held)
+        {
+            if (TryParseMouseButton(name, out MouseButton button))
+            {
+                SetMouseButton(button, true);
+            }
+            else if (TryParseKey(name, out KeyCode key))
+            {
+                SetKey(key, true);
+            }
+        }
+
+        if (pointer is { } position)
+        {
+            _mouseDelta = position - _mousePosition;
+            _mousePosition = position;
+        }
+    }
+
+    // Enum.TryParse also accepts numbers and comma-separated lists, which are not key names.
+    private static bool TryParseKey(string name, out KeyCode key) =>
+        Enum.TryParse(name, ignoreCase: true, out key)
+        && (ushort)key is > 0 and < 256
+        && Enum.GetNames<KeyCode>().Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    private static bool TryParseMouseButton(string name, out MouseButton button)
+    {
+        foreach (MouseButton candidate in Enum.GetValues<MouseButton>())
+        {
+            if ((byte)candidate < 3 && string.Equals($"Mouse{candidate}", name, StringComparison.OrdinalIgnoreCase))
+            {
+                button = candidate;
+                return true;
+            }
+        }
+        button = default;
+        return false;
     }
 
     /// <summary>Resets all simulated keyboard, mouse, and game controller states to their defaults.</summary>

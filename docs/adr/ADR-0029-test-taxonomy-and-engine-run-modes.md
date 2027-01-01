@@ -70,6 +70,8 @@ frames, runs all `IAibouRunCheck` registrations, reports an exit code, and can
 write a camel-case JSON result. Reserved arguments are stripped from
 `GameApplicationBuilder.Args`; `--Aibou:Key=value` remains independent. V1 has
 no environment-variable form.
+[ADR-0039 (live game sessions)](ADR-0039-live-game-sessions.md) adds a third,
+`session`, mode.
 
 The renderer registers the packaged check: it waits for GPU completion, reads
 the back buffer, reports its first RGBA pixel, and fails on dropped draws or

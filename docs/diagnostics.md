@@ -2,6 +2,9 @@
 
 Aibou exposes diagnostics through .NET `Meter`, `ActivitySource`, and `EventSource` APIs. Instrumentation is opt-in at collection time: without a `MeterListener`, `ActivityListener`, or EventPipe consumer, the hot-path diagnostics checks do not allocate. The bounded `FrameProfiler` and `PerfettoTraceRecorder` can also be used directly by tools or tests.
 
+To inspect a running game's entities and state, or get its errors as JSON, see
+[Drive a running game](live-session.md).
+
 ## Source analyzer checks
 
 `AIBOU081` flags direct component-table reads or writes missing from a simple `IWorldSystem.Access` declaration. The ECS access guard also verifies runtime touches, including indirect calls. Prefer declaring access rather than suppressing these checks.

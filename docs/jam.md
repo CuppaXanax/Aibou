@@ -78,8 +78,13 @@ The engine consumes reserved `--aibou-*` arguments before game code sees them.
 `IAibouRunCheck`s. Add `--aibou-frames <1..10000>`,
 `--aibou-expect-pixel RRGGBBAA`, or `--aibou-result <path>` as needed;
 `--aibou-software` requests a software adapter. These options require verify
-mode. Normal runs use the engine-owned real-time loop; no environment-variable
+mode, except that `--aibou-software` also works in session mode. `--aibou-seed`
+works in every mode. Normal runs use the engine-owned real-time loop; no environment-variable
 form is supported.
+
+To step a running game, inspect its state and save screenshots from the command
+line, see [Drive a running game](live-session.md). `GameInspector.cs` in the
+shared project controls what `aibou inspect` shows.
 
 For desktop code Hot Reload and Debug content hot reload:
 

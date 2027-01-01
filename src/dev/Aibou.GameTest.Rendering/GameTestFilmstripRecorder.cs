@@ -1,3 +1,4 @@
+using Aibou.Rendering;
 using Aibou.RHI;
 
 namespace Aibou.GameTest.Rendering;
@@ -112,7 +113,7 @@ public sealed class GameTestFilmstripRecorder
         }
 
         using var fs = File.Create(outputPath);
-        GameTestFrameCapture.EncodeRgbaPng(fs, totalW, frameH, stitched, forceOpaqueAlpha);
+        PngEncoder.WriteRgba(fs, totalW, frameH, stitched, forceOpaqueAlpha);
         return true;
     }
 }

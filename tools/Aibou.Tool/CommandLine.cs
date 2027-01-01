@@ -9,7 +9,12 @@ internal static class CommandLine
         try
         {
             // Tool failures are reported as one line below, not as System.CommandLine stack traces.
-            return await CreateRootCommand().Parse(args).InvokeAsync(new InvocationConfiguration { EnableDefaultExceptionHandler = false });
+            ParseResult parseResult = CreateRootCommand().Parse(args);
+            if (SessionOutput.TryWriteParseErrors(parseResult))
+            {
+                return 1;
+            }
+            return await parseResult.InvokeAsync(new InvocationConfiguration { EnableDefaultExceptionHandler = false });
         }
         catch (OperationCanceledException)
         {
@@ -26,6 +31,11 @@ internal static class CommandLine
     {
         RootCommand root = new("Aibou game development tool");
         root.Subcommands.Add(DoctorCommand.Create());
+        root.Subcommands.Add(PlayCommand.Create());
+        foreach (Command command in SessionCommands.Create())
+        {
+            root.Subcommands.Add(command);
+        }
         root.Subcommands.Add(ServeCommand.Create());
         root.Subcommands.Add(PublishCommand.Create());
         root.Subcommands.Add(CookCommand.Create());
