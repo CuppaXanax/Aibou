@@ -754,6 +754,7 @@ namespace Aibou.Shaders.Generator
                 sb.Append(indent).AppendLine("{");
                 foreach (SurfaceInfo surface in shader.Surfaces)
                 {
+                    sb.Append(indent).AppendLine("    /// <summary>Gets the typed reference for this surface.</summary>");
                     sb.Append(indent).Append("    public static global::Aibou.Shaders.Contracts.ShaderSurfaceReference ")
                         .Append(ShaderStableIds.EscapeIdentifier(surface.Name)).Append(" { get; } = new global::Aibou.Shaders.Contracts.ShaderSurfaceReference(")
                         .Append("new global::System.Guid(").Append(Literal(shader.ContractAssetId)).Append("), ")
@@ -763,6 +764,7 @@ namespace Aibou.Shaders.Generator
                 sb.Append(indent).AppendLine("}");
                 if (shader.Surfaces.Count == 1)
                 {
+                    sb.Append(indent).AppendLine("/// <summary>Gets this shader's single surface.</summary>");
                     sb.Append(indent).Append("public static global::Aibou.Shaders.Contracts.ShaderSurfaceReference Surface => Surfaces.")
                         .Append(ShaderStableIds.EscapeIdentifier(shader.Surfaces.Items[0].Name)).AppendLine(";");
                 }

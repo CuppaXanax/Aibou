@@ -206,6 +206,7 @@ namespace Aibou.Shaders.Generator
             {
                 context.Report("AIBOU093", "Multiple [SurfaceLighting] providers are ambiguous; declare exactly one", lighting[1].Locations.FirstOrDefault());
                 canEmit = false;
+                hasSurfaceLighting = false;
             }
             else if (hasSurfaceLighting)
             {

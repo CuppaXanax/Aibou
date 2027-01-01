@@ -561,8 +561,26 @@ sealed class ShaderSurfaceDescriptor
         bool hasLightEvaluator,
         int layoutVersion,
         IReadOnlyList<ShaderSurfaceParameterDescriptor>? parameters,
-        bool usesCustom0Texture = false,
-        bool hasSurfaceLighting = false)
+        bool usesCustom0Texture = false)
+        : this(assetId, name, programIds, family, passes, hasEvaluator, maxDisplacement, hasCoverage,
+            hasLightEvaluator, layoutVersion, parameters, usesCustom0Texture, hasSurfaceLighting: false)
+    {
+    }
+
+    public ShaderSurfaceDescriptor(
+        string assetId,
+        string name,
+        IReadOnlyList<string>? programIds,
+        ShaderSurfaceFamily family,
+        IReadOnlyList<ShaderSurfacePassDescriptor>? passes,
+        bool hasEvaluator,
+        float maxDisplacement,
+        bool hasCoverage,
+        bool hasLightEvaluator,
+        int layoutVersion,
+        IReadOnlyList<ShaderSurfaceParameterDescriptor>? parameters,
+        bool usesCustom0Texture,
+        bool hasSurfaceLighting)
     {
         AssetId = assetId ?? throw new ArgumentNullException(nameof(assetId));
         Name = name ?? throw new ArgumentNullException(nameof(name));
