@@ -1,4 +1,3 @@
-Aibou.Modeling.ContactShade
 Aibou.Modeling.Field
 Aibou.Modeling.Forms
 static Aibou.Modeling.Forms.Ribbon(System.Numerics.Vector3[]! left, System.Numerics.Vector3[]! right, int across, int along, System.Func<System.Numerics.Vector3, double, double, System.Numerics.Vector3>? fit = null, bool flip = false) -> Aibou.Content.Assets.AibouMesh!
@@ -20,7 +19,6 @@ Aibou.Modeling.Seams
 static Aibou.Modeling.Seams.Trace(Aibou.Content.Assets.AibouMesh! mesh, Aibou.Modeling.Field! marking) -> System.Numerics.Vector3[]![]!
 static Aibou.Modeling.Seams.Hem(Aibou.Content.Assets.AibouMesh! mesh, Aibou.Modeling.Field! marking, double radius, int sides = 6) -> Aibou.Content.Assets.AibouMesh!
 Aibou.Modeling.Solids
-static Aibou.Modeling.ContactShade.Bake(Aibou.Content.Assets.AibouMesh! receiver, Aibou.Modeling.Field! blockers, float reach = 0.06, float strength = 0.4, int samples = 12) -> void
 static Aibou.Modeling.Forms.Curve(System.ReadOnlySpan<System.Numerics.Vector3> points, double t) -> System.Numerics.Vector3
 static Aibou.Modeling.Forms.Grid(int columns, int rows, Aibou.Modeling.Sheet! at, bool wrap = false, bool flip = false) -> Aibou.Content.Assets.AibouMesh!
 static Aibou.Modeling.Forms.Join(string! name, params System.ReadOnlySpan<Aibou.Content.Assets.AibouMesh!> parts) -> Aibou.Content.Assets.AibouMesh!
@@ -29,7 +27,7 @@ static Aibou.Modeling.Forms.Model(string! name, System.ReadOnlySpan<Aibou.Conten
 static Aibou.Modeling.Forms.Table(double[]![]! rows, double x, int column = 1) -> double
 static Aibou.Modeling.Forms.Tube(System.Numerics.Vector3[]! path, int steps, int sides, System.Func<double, double>! radius, float flatten = 1, System.Numerics.Vector3? facing = null) -> Aibou.Content.Assets.AibouMesh!
 static Aibou.Modeling.Forms.Unit(System.Numerics.Vector3 v, System.Numerics.Vector3 fallback) -> System.Numerics.Vector3
-static Aibou.Modeling.Solids.Carve(Aibou.Modeling.Field! field, System.Numerics.Vector3 min, System.Numerics.Vector3 max, double cell, int workers = 2) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Modeling.Solids.Carve(Aibou.Modeling.Field! field, System.Numerics.Vector3 min, System.Numerics.Vector3 max, double cell, int workers = -1) -> Aibou.Content.Assets.AibouMesh!
 static Aibou.Modeling.Solids.Ellipsoid(System.Numerics.Vector3 center, System.Numerics.Vector3 radii) -> Aibou.Modeling.Field!
 static Aibou.Modeling.Solids.Melt(double a, double b, double radius) -> double
 static Aibou.Modeling.Solids.Union(Aibou.Modeling.Field! a, Aibou.Modeling.Field! b, double blend = 0) -> Aibou.Modeling.Field!

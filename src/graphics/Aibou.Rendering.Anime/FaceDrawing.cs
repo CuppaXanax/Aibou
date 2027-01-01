@@ -14,6 +14,21 @@ public sealed record FaceDrawing(
     /// <summary>Additional front-plane contours: zero width fills the polygon, positive width draws a stroke.</summary>
     public (Vector2[] Points, float Width, int Color)[] Details { get; init; } = [];
 
+    /// <summary>Small mirrored lashes relative to the eye, hidden when the lid closes.</summary>
+    public (Vector2 Start, Vector2 End, float Width)[] LowerLashes { get; init; } = [];
+
+    /// <summary>Builds the two immutable lid layers once. Motion is evaluated by the surface, not this painter.</summary>
+    public AibouTexture Atlas(int width = 1024)
+    {
+        AibouTexture open = Draw(default, width);
+        AibouTexture shut = Draw(new(1, 0, 0, default), width);
+        return new()
+        {
+            Name = "Expression atlas", Width = open.Width, Height = 2 * open.Height,
+            RgbaPixels = [.. open.RgbaPixels, .. shut.RgbaPixels], GenerateMips = false
+        };
+    }
+
     /// <summary>Maps front-plane coordinates into the drawing atlas.</summary>
     public Vector2 UV(Vector2 point) => Vector2.Clamp((point - Origin) / Extent, new(.001f), new(.999f));
 
@@ -28,7 +43,7 @@ public sealed record FaceDrawing(
         return new(Channel(rgb >> 16), Channel(rgb >> 8), Channel(rgb));
     }
 
-    /// <summary>Rasterize only when expression or view changes. Bind the resulting transparent decal to Custom0.</summary>
+    /// <summary>Rasterizes one expression for offline use. For a live actor, use <see cref="Atlas"/> instead.</summary>
     public AibouTexture Draw(FaceExpression expression, int width = 1024)
     {
         int height = (int)Math.Ceiling(width * Extent.Y / Extent.X);
@@ -73,6 +88,11 @@ public sealed record FaceDrawing(
                 EyeColor(Mirror(p) - Eye, side, aside, expression));
             canvas.Stroke(lower, .9f, .3f, Colors.Mouth, opacity * .65f * (1 - closed));
             canvas.Polygon(lashes, Colors.Ink, opacity);
+            foreach (var line in LowerLashes)
+            {
+                canvas.Stroke([Lid(line.Start, true), Lid(line.End, true)], line.Width, line.Width,
+                    Colors.Ink, opacity * (1 - closed));
+            }
             foreach (Vector2[] tuft in Tufts)
             {
                 canvas.Stroke([.. tuft.Select(p => Lid(p, false))], 2.3f, .08f, Colors.Ink, opacity);

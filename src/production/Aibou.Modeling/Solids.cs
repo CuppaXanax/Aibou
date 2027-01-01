@@ -47,9 +47,8 @@ public static class Solids
     }
 
     /// <summary>Use a box with at least one empty cell around the solid. Output ordering is independent of worker count.</summary>
-    public static AibouMesh Carve(Field field, Vector3 min, Vector3 max, double cell, int workers = 2)
+    public static AibouMesh Carve(Field field, Vector3 min, Vector3 max, double cell, int workers = -1)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
         if (!(cell > 0 && double.IsFinite(cell) && min.X < max.X && min.Y < max.Y && min.Z < max.Z))
         {
             throw new ArgumentException("Expected ordered bounds and a finite positive cell size.");
