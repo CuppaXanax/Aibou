@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Aibou.Rendering.Materials;
+using Aibou.Rendering.Anime;
 using Aibou.Rendering.Shaders;
 using Aibou.RHI;
 using Aibou.RHI.D3D12;
@@ -16,6 +17,17 @@ namespace Aibou.UnitTests;
 
 public sealed class ShaderSurfaceCompositionTests
 {
+    [Fact]
+    public void AnimeSurface_LinksAndCompilesOnBothTargets()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "anime-validation");
+        Directory.CreateDirectory(directory);
+        string hlsl = FlattenLinkedSurfacePass(AnimeSurface.Surface, AnimeSurface.Module, ShaderPassId.ForwardMain, false);
+        string wgsl = FlattenLinkedSurfacePass(AnimeSurface.Surface, AnimeSurface.Module, ShaderPassId.ForwardMain, true);
+        ValidateLinkedHlslWithDxc(hlsl, directory, "Anime");
+        ValidateLinkedWgslWithNaga(wgsl, directory, "Anime");
+    }
+
     [Fact]
     public void FinalLighting_LinksAfterEvaluatedMaterialOnBothTargets()
     {

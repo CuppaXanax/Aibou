@@ -1,0 +1,95 @@
+Aibou.Rendering.Anime.AnimeKind
+Aibou.Rendering.Anime.AnimeKind.Cloth = 1 -> Aibou.Rendering.Anime.AnimeKind
+Aibou.Rendering.Anime.AnimeKind.Face = 4 -> Aibou.Rendering.Anime.AnimeKind
+Aibou.Rendering.Anime.AnimeKind.Gear = 2 -> Aibou.Rendering.Anime.AnimeKind
+Aibou.Rendering.Anime.AnimeKind.Hair = 3 -> Aibou.Rendering.Anime.AnimeKind
+Aibou.Rendering.Anime.AnimeKind.Skin = 0 -> Aibou.Rendering.Anime.AnimeKind
+Aibou.Rendering.Anime.AnimeSurface
+Aibou.Rendering.Anime.AnimeSurface.Surfaces
+Aibou.Rendering.Anime.FaceDrawing
+Aibou.Rendering.Anime.FaceDrawing.Details.get -> (System.Numerics.Vector2[]! Points, float Width, int Color)[]!
+Aibou.Rendering.Anime.FaceDrawing.Details.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Brow.get -> System.Numerics.Vector2[]!
+Aibou.Rendering.Anime.FaceDrawing.Brow.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Colors.get -> Aibou.Rendering.Anime.FacePalette!
+Aibou.Rendering.Anime.FaceDrawing.Colors.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Crease.get -> System.Numerics.Vector2[]!
+Aibou.Rendering.Anime.FaceDrawing.Crease.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Draw(Aibou.Rendering.Anime.FaceExpression expression, int width = 1024) -> Aibou.Content.Assets.AibouTexture!
+Aibou.Rendering.Anime.FaceDrawing.Extent.get -> System.Numerics.Vector2
+Aibou.Rendering.Anime.FaceDrawing.Extent.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Eye.get -> System.Numerics.Vector2
+Aibou.Rendering.Anime.FaceDrawing.Eye.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Iris.get -> System.Numerics.Vector2
+Aibou.Rendering.Anime.FaceDrawing.Iris.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Lash.get -> System.Numerics.Vector2[]!
+Aibou.Rendering.Anime.FaceDrawing.Lash.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Lower.get -> System.Numerics.Vector2[]!
+Aibou.Rendering.Anime.FaceDrawing.Lower.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Mouth.get -> System.Numerics.Vector2[]!
+Aibou.Rendering.Anime.FaceDrawing.Mouth.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Nose.get -> System.Numerics.Vector2[]!
+Aibou.Rendering.Anime.FaceDrawing.Nose.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Origin.get -> System.Numerics.Vector2
+Aibou.Rendering.Anime.FaceDrawing.Origin.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Pupil.get -> System.Numerics.Vector2
+Aibou.Rendering.Anime.FaceDrawing.Pupil.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Tufts.get -> System.Numerics.Vector2[]![]!
+Aibou.Rendering.Anime.FaceDrawing.Tufts.init -> void
+Aibou.Rendering.Anime.FaceDrawing.Upper.get -> System.Numerics.Vector2[]!
+Aibou.Rendering.Anime.FaceDrawing.Upper.init -> void
+Aibou.Rendering.Anime.FaceDrawing.UV(System.Numerics.Vector2 point) -> System.Numerics.Vector2
+Aibou.Rendering.Anime.FaceExpression
+Aibou.Rendering.Anime.FaceExpression.Behind.get -> float
+Aibou.Rendering.Anime.FaceExpression.Behind.init -> void
+Aibou.Rendering.Anime.FaceExpression.Closed.get -> float
+Aibou.Rendering.Anime.FaceExpression.Closed.init -> void
+Aibou.Rendering.Anime.FaceExpression.FaceExpression() -> void
+Aibou.Rendering.Anime.FaceExpression.Side.get -> float
+Aibou.Rendering.Anime.FaceExpression.Side.init -> void
+Aibou.Rendering.Anime.FaceExpression.Slant.get -> System.Numerics.Vector2
+Aibou.Rendering.Anime.FaceExpression.Slant.init -> void
+Aibou.Rendering.Anime.FaceExpression.Smile.get -> float
+Aibou.Rendering.Anime.FaceExpression.Smile.init -> void
+Aibou.Rendering.Anime.FacePalette
+Aibou.Rendering.Anime.FacePalette.Brow.get -> int
+Aibou.Rendering.Anime.FacePalette.Brow.init -> void
+Aibou.Rendering.Anime.FacePalette.Gleam.get -> int
+Aibou.Rendering.Anime.FacePalette.Gleam.init -> void
+Aibou.Rendering.Anime.FacePalette.Ink.get -> int
+Aibou.Rendering.Anime.FacePalette.Ink.init -> void
+Aibou.Rendering.Anime.FacePalette.IrisBottom.get -> int
+Aibou.Rendering.Anime.FacePalette.IrisBottom.init -> void
+Aibou.Rendering.Anime.FacePalette.IrisLower.get -> int
+Aibou.Rendering.Anime.FacePalette.IrisLower.init -> void
+Aibou.Rendering.Anime.FacePalette.IrisMiddle.get -> int
+Aibou.Rendering.Anime.FacePalette.IrisMiddle.init -> void
+Aibou.Rendering.Anime.FacePalette.IrisTop.get -> int
+Aibou.Rendering.Anime.FacePalette.IrisTop.init -> void
+Aibou.Rendering.Anime.FacePalette.LidShade.get -> int
+Aibou.Rendering.Anime.FacePalette.LidShade.init -> void
+Aibou.Rendering.Anime.FacePalette.Mouth.get -> int
+Aibou.Rendering.Anime.FacePalette.Mouth.init -> void
+Aibou.Rendering.Anime.FacePalette.Nose.get -> int
+Aibou.Rendering.Anime.FacePalette.Nose.init -> void
+Aibou.Rendering.Anime.FacePalette.Pupil.get -> int
+Aibou.Rendering.Anime.FacePalette.Pupil.init -> void
+Aibou.Rendering.Anime.FacePalette.Rim.get -> int
+Aibou.Rendering.Anime.FacePalette.Rim.init -> void
+Aibou.Rendering.Anime.FacePalette.White.get -> int
+Aibou.Rendering.Anime.FacePalette.White.init -> void
+static Aibou.Rendering.Anime.AnimeSurface.Contract.get -> Aibou.Shaders.Contracts.ShaderContract!
+static Aibou.Rendering.Anime.AnimeSurface.CreateModule() -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Rendering.Anime.AnimeSurface.Evaluate(Aibou.Shaders.SurfaceValues input) -> Aibou.Shaders.SurfaceValues
+static Aibou.Rendering.Anime.AnimeSurface.Hlsl.get -> string!
+static Aibou.Rendering.Anime.AnimeSurface.Light(Aibou.Shaders.SurfaceValues s, Aibou.Shaders.LightValues lights) -> Aibou.Shaders.Float3
+static Aibou.Rendering.Anime.AnimeSurface.Module.get -> Aibou.Shaders.GeneratedShaderModule!
+static Aibou.Rendering.Anime.AnimeSurface.Paint(Aibou.Shaders.SurfaceValues input, Aibou.Shaders.Float4 face) -> Aibou.Shaders.SurfaceValues
+static Aibou.Rendering.Anime.AnimeSurface.Surface.get -> Aibou.Shaders.Contracts.ShaderSurfaceReference
+static Aibou.Rendering.Anime.AnimeSurface.Surfaces.Anime.get -> Aibou.Shaders.Contracts.ShaderSurfaceReference
+static Aibou.Rendering.Anime.AnimeSurface.Wgsl.get -> string!
+static Aibou.Rendering.Anime.FaceDrawing.Linear(int rgb) -> System.Numerics.Vector3
+static Aibou.Rendering.Anime.FaceDrawing.Sample(Aibou.Content.Assets.AibouTexture! texture, Aibou.Shaders.Float2 uv) -> Aibou.Shaders.Float4
+Aibou.Rendering.Anime.FacePalette.FacePalette(int Ink, int Brow, int Mouth, int Nose, int White, int LidShade, int Rim, int IrisTop, int IrisMiddle, int IrisLower, int IrisBottom, int Pupil, int Gleam) -> void
+Aibou.Rendering.Anime.FaceExpression.FaceExpression(float Closed, float Smile, float Side, System.Numerics.Vector2 Slant, float Behind = 0) -> void
+Aibou.Rendering.Anime.FaceDrawing.FaceDrawing(System.Numerics.Vector2 Origin, System.Numerics.Vector2 Extent, System.Numerics.Vector2 Eye, System.Numerics.Vector2 Iris, System.Numerics.Vector2 Pupil, System.Numerics.Vector2[]! Upper, System.Numerics.Vector2[]! Lower, System.Numerics.Vector2[]! Lash, System.Numerics.Vector2[]![]! Tufts, System.Numerics.Vector2[]! Crease, System.Numerics.Vector2[]! Brow, System.Numerics.Vector2[]! Mouth, System.Numerics.Vector2[]! Nose, Aibou.Rendering.Anime.FacePalette! Colors) -> void
