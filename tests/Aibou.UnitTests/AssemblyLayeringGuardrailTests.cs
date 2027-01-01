@@ -64,6 +64,7 @@ public sealed class AssemblyLayeringGuardrailTests
         ["Aibou.Rendering.Sprites"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator"],
         ["Aibou.Rendering.VirtualGeometry"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator"],
         ["Aibou.Rendering.PathTracing"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rendering", "Aibou.RHI", "Aibou.Shaders", "Aibou.Shaders.Generator"],
+        ["Aibou.Rendering.Anime"] = ["Aibou.Animation", "Aibou.Content", "Aibou.Rendering", "Aibou.Shaders", "Aibou.Shaders.Generator"],
         ["Aibou.Rendering.Outdoors"] = ["Aibou.Content", "Aibou.Core", "Aibou.Rendering"],
         ["Aibou.Drawing"] = ["Aibou.Core"],
         ["Aibou.Drawing.Fonts"] = ["Aibou.Content", "Aibou.Drawing"],
@@ -88,6 +89,10 @@ public sealed class AssemblyLayeringGuardrailTests
         // Common audio owns the managed Opus decoder so desktop and browser devices share one runtime path without native codec bindings.
         ["Aibou.Audio"] = ["Aibou.Core", "Concentus", "Concentus.Oggfile"],
         ["Aibou.Media"] = ["Aibou.Core"],
+        ["Aibou.Modeling"] = ["Aibou.Content"],
+        ["Aibou.Modeling.HardSurface"] = ["Aibou.Modeling"],
+        ["Aibou.Modeling.Anime"] = ["Aibou.Modeling.HardSurface", "Aibou.Rendering.Anime"],
+        ["Aibou.Modeling.Studio"] = ["Aibou.GameTest.Rendering", "Aibou.Modeling", "Aibou.Modeling.Anime", "Aibou.Rendering.Anime", "Aibou.Shaders"],
         ["Aibou.Cinematics.Movie"] = ["Aibou.Audio", "Aibou.Core"],
         ["Aibou.Cinematics.Vector.Movie"] = ["Aibou.Animation.Vector", "Aibou.Drawing.Software", "Aibou.Cinematics.Movie", "Aibou.Plugin.FFmpeg"],
         ["Aibou.Cinematics"] = ["Aibou.Animation"],
@@ -221,6 +226,8 @@ public sealed class AssemblyLayeringGuardrailTests
 
         string[] forbiddenCategoriesForCoreAndGraphics = ["production", "animation", "world", "audio", "net", "plugins", "platforms", "dev", "ui"];
         string[] forbiddenCategoriesForRendering = ["animation", "world", "audio", "net", "plugins", "dev"];
+        // Games ship this assembly; modelling code stays in the cooker.
+        string[] forbiddenCategoriesForAnime = ["production", "world", "audio", "net", "plugins", "dev"];
         string[] forbiddenCategoriesForVFX = ["world", "audio", "net", "plugins", "platforms", "dev", "ui"];
         string[] forbiddenCategoriesForDrawingSurfaceAdapters = ["animation", "world", "audio", "net", "plugins", "dev"];
         foreach (var (project, category) in categories)
@@ -233,6 +240,7 @@ public sealed class AssemblyLayeringGuardrailTests
             string[] forbidden = project switch
             {
                 "Aibou.Rendering" or "Aibou.Rendering.Outdoors" or "Aibou.Rendering.Sprites" or "Aibou.Rendering.VirtualGeometry" or "Aibou.Rendering.PathTracing" => forbiddenCategoriesForRendering,
+                "Aibou.Rendering.Anime" => forbiddenCategoriesForAnime,
                 "Aibou.VFX" => forbiddenCategoriesForVFX,
                 "Aibou.Drawing.Gpu" or "Aibou.Drawing.Software" => forbiddenCategoriesForDrawingSurfaceAdapters,
                 _ => forbiddenCategoriesForCoreAndGraphics,
