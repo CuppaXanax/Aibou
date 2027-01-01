@@ -24,6 +24,7 @@
     <Project Path="src/graphics/Aibou.Rendering.VirtualGeometry/Aibou.Rendering.VirtualGeometry.csproj" />
     <Project Path="src/graphics/Aibou.Rendering.PathTracing/Aibou.Rendering.PathTracing.csproj" />
     <Project Path="src/graphics/Aibou.Rendering.Outdoors/Aibou.Rendering.Outdoors.csproj" />
+    <Project Path="src/graphics/Aibou.Rendering.Anime/Aibou.Rendering.Anime.csproj" />
     <Project Path="src/graphics/Aibou.Shaders/Aibou.Shaders.csproj" />
     <Project Path="src/graphics/Aibou.VFX/Aibou.VFX.csproj" />
   </Folder>
@@ -82,6 +83,10 @@
   <Folder Name="/src/production/">
     <Project Path="src/production/Aibou.Cinematics/Aibou.Cinematics.csproj" />
     <Project Path="src/production/Aibou.Cinematics.Movie/Aibou.Cinematics.Movie.csproj" />
+    <Project Path="src/production/Aibou.Modeling/Aibou.Modeling.csproj" />
+    <Project Path="src/production/Aibou.Modeling.Anime/Aibou.Modeling.Anime.csproj" />
+    <Project Path="src/production/Aibou.Modeling.HardSurface/Aibou.Modeling.HardSurface.csproj" />
+    <Project Path="src/production/Aibou.Modeling.Studio/Aibou.Modeling.Studio.csproj" />
     <Project Path="src/production/Aibou.Cinematics.Vector.Movie/Aibou.Cinematics.Vector.Movie.csproj" />
     <Project Path="src/production/Aibou.Compositing/Aibou.Compositing.csproj" />
     <Project Path="src/production/Aibou.Media/Aibou.Media.csproj" />
@@ -118,6 +123,9 @@
     <Project Path="demos/Bellhop/Bellhop.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/Characters/Pilot/Pilot.csproj" />
+    <Project Path="samples/Characters/Pilot.Models/Pilot.Models.csproj" />
+    <Project Path="samples/Characters/Pilot.Game/Pilot.Game.csproj" />
     <Project Path="samples/Aibou.Samples.Cartoon/Aibou.Samples.Cartoon.csproj" />
     <Project Path="samples/Aibou.Samples.Cinematics/Aibou.Samples.Cinematics.csproj" />
     <Project Path="samples/Aibou.Samples.MotionCapture/Aibou.Samples.MotionCapture.csproj" />

@@ -1730,7 +1730,9 @@ namespace Aibou.Shaders.Generator
                     ? "AIBOU_SURFACE_EVALUATOR"
                     : TranslationContext.HasAttribute(method, "LightEvaluatorAttribute")
                         ? "AIBOU_LIGHT_EVALUATOR"
-                        : null;
+                        : TranslationContext.HasAttribute(method, "SurfaceLightingAttribute")
+                            ? "AIBOU_SURFACE_LIGHTING"
+                            : null;
                 if (evaluatorDefine is not null)
                 {
                     _functions.Raw("#ifdef " + evaluatorDefine);

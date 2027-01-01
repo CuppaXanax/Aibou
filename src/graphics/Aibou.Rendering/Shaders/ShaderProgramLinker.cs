@@ -169,6 +169,11 @@ public static class ShaderProgramLinker
             defines.Add("AIBOU_SURFACE_EVALUATOR");
         }
 
+        if (asset.HasSurfaceLighting)
+        {
+            defines.Add("AIBOU_SURFACE_LIGHTING");
+        }
+
         if (asset.HasLightEvaluator)
         {
             defines.Add("AIBOU_LIGHT_EVALUATOR");
@@ -176,7 +181,7 @@ public static class ShaderProgramLinker
     }
 
     internal static bool HasSurfaceHooks(ShaderAsset asset) =>
-        asset.MaxDisplacement > 0.0f || asset.HasCoverage || asset.HasLightEvaluator;
+        asset.MaxDisplacement > 0.0f || asset.HasCoverage || asset.HasLightEvaluator || asset.HasSurfaceLighting;
 
     private static void EnsureSurfaceHooksSupported(ShaderAsset asset, ShaderPassId? passId)
     {
@@ -290,7 +295,7 @@ public static class ShaderProgramLinker
             metadata.ProgramIdentity,
             hasSurfaceHooks
                 ? FormattableString.Invariant(
-                    $"features={permutation.Features:X8};shading={permutation.ShadingModel:X2};modifier={asset.MaxDisplacement > 0.0f};coverage={asset.HasCoverage};maxDisplacement={asset.MaxDisplacement:R};evaluator={asset.HasEvaluator};lightEvaluator={asset.HasLightEvaluator}")
+                    $"features={permutation.Features:X8};shading={permutation.ShadingModel:X2};modifier={asset.MaxDisplacement > 0.0f};coverage={asset.HasCoverage};maxDisplacement={asset.MaxDisplacement:R};evaluator={asset.HasEvaluator};lightEvaluator={asset.HasLightEvaluator};surfaceLighting={asset.HasSurfaceLighting}")
                 : FormattableString.Invariant($"features={permutation.Features:X8};shading={permutation.ShadingModel:X2}"),
             target.IsWgsl ? "wgsl" : "hlsl",
             targetProfile,

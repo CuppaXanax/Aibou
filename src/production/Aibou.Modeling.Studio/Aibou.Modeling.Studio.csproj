@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Aibou.Modeling.Anime\Aibou.Modeling.Anime.csproj" />
+    <ProjectReference Include="..\..\graphics\Aibou.Rendering.Anime\Aibou.Rendering.Anime.csproj" />
+    <ProjectReference Include="..\Aibou.Modeling\Aibou.Modeling.csproj" />
+    <ProjectReference Include="..\..\dev\Aibou.GameTest.Rendering\Aibou.GameTest.Rendering.csproj" />
+    <ProjectReference Include="..\..\graphics\Aibou.Shaders\Aibou.Shaders.csproj" />
+  </ItemGroup>
+</Project>

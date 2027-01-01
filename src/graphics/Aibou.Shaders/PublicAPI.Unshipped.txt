@@ -134,10 +134,12 @@ Aibou.Shaders.Contracts.ShaderSurfaceDescriptor.ShaderSurfaceDescriptor(string! 
 Aibou.Shaders.Contracts.ShaderSurfaceDescriptor.ShaderSurfaceDescriptor(string! assetId, string! name, System.Collections.Generic.IReadOnlyList<string!>? programIds, Aibou.Shaders.ShaderSurfaceFamily family, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderSurfacePassDescriptor!>? passes, bool hasEvaluator, float maxDisplacement, bool hasCoverage, bool hasLightEvaluator = false) -> void
 Aibou.Shaders.Contracts.ShaderSurfaceDescriptor.ShaderSurfaceDescriptor(string! assetId, string! name, System.Collections.Generic.IReadOnlyList<string!>? programIds, Aibou.Shaders.ShaderSurfaceFamily family, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderSurfacePassDescriptor!>? passes, bool hasEvaluator, float maxDisplacement, bool hasCoverage, int layoutVersion, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderSurfaceParameterDescriptor!>? parameters) -> void
 Aibou.Shaders.Contracts.ShaderSurfaceDescriptor.ShaderSurfaceDescriptor(string! assetId, string! name, System.Collections.Generic.IReadOnlyList<string!>? programIds, Aibou.Shaders.ShaderSurfaceFamily family, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderSurfacePassDescriptor!>? passes, bool hasEvaluator, float maxDisplacement, bool hasCoverage, bool hasLightEvaluator, int layoutVersion, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderSurfaceParameterDescriptor!>? parameters, bool usesCustom0Texture = false) -> void
+Aibou.Shaders.Contracts.ShaderSurfaceDescriptor.ShaderSurfaceDescriptor(string! assetId, string! name, System.Collections.Generic.IReadOnlyList<string!>? programIds, Aibou.Shaders.ShaderSurfaceFamily family, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderSurfacePassDescriptor!>? passes, bool hasEvaluator, float maxDisplacement, bool hasCoverage, bool hasLightEvaluator, int layoutVersion, System.Collections.Generic.IReadOnlyList<Aibou.Shaders.Contracts.ShaderSurfaceParameterDescriptor!>? parameters, bool usesCustom0Texture, bool hasSurfaceLighting) -> void
 Aibou.Shaders.Contracts.ShaderSurfaceDescriptor.HasEvaluator.get -> bool
 Aibou.Shaders.Contracts.ShaderSurfaceDescriptor.MaxDisplacement.get -> float
 Aibou.Shaders.Contracts.ShaderSurfaceDescriptor.HasCoverage.get -> bool
 Aibou.Shaders.Contracts.ShaderSurfaceDescriptor.HasLightEvaluator.get -> bool
+Aibou.Shaders.Contracts.ShaderSurfaceDescriptor.HasSurfaceLighting.get -> bool
 Aibou.Shaders.SurfaceEvaluatorAttribute
 Aibou.Shaders.SurfaceEvaluatorAttribute.SurfaceEvaluatorAttribute() -> void
 Aibou.Shaders.LightEvaluatorAttribute
@@ -150,6 +152,19 @@ Aibou.Shaders.CoverageEvaluatorAttribute.CoverageEvaluatorAttribute() -> void
 Aibou.Shaders.SurfaceValues
 Aibou.Shaders.SurfaceValues.SurfaceValues() -> void
 Aibou.Shaders.SurfaceValues.TexCoord -> Aibou.Shaders.Float2
+Aibou.Shaders.SurfaceValues.TexCoord1 -> Aibou.Shaders.Float2
+Aibou.Shaders.SurfaceValues.VertexColor -> Aibou.Shaders.Float4
+Aibou.Shaders.SurfaceValues.WorldPosition -> Aibou.Shaders.Float3
+Aibou.Shaders.SurfaceLightingAttribute
+Aibou.Shaders.SurfaceLightingAttribute.SurfaceLightingAttribute() -> void
+Aibou.Shaders.LightValues
+Aibou.Shaders.LightValues.LightValues() -> void
+Aibou.Shaders.LightValues.LightDirection -> Aibou.Shaders.Float3
+Aibou.Shaders.LightValues.ViewDirection -> Aibou.Shaders.Float3
+Aibou.Shaders.LightValues.LightColor -> Aibou.Shaders.Float3
+Aibou.Shaders.LightValues.Shadow -> float
+Aibou.Shaders.LightValues.LocalLights -> Aibou.Shaders.Float3
+Aibou.Shaders.LightValues.AmbientIrradiance -> Aibou.Shaders.Float3
 Aibou.Shaders.SurfaceValues.RestPosition -> Aibou.Shaders.Float3
 Aibou.Shaders.SurfaceValues.ObjectPosition -> Aibou.Shaders.Float3
 Aibou.Shaders.SurfaceValues.RestNormal -> Aibou.Shaders.Float3

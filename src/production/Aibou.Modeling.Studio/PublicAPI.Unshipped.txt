@@ -1,0 +1,81 @@
+Aibou.Modeling.Studio.Photo
+Aibou.Modeling.Studio.Photo.SpanAt(int row, int tolerance = 24) -> (int Left, int Right)
+Aibou.Modeling.Studio.Photo.Compare(Aibou.Modeling.Studio.Photo! drawing, string! path) -> double
+Aibou.Modeling.Studio.Photo.Photo(int size, byte[]! pixels) -> void
+Aibou.Modeling.Studio.Photo.Pixels.get -> byte[]!
+Aibou.Modeling.Studio.Photo.Save(string! path) -> void
+Aibou.Modeling.Studio.Photo.Size.get -> int
+Aibou.Modeling.Studio.PhotoStudio
+Aibou.Modeling.Studio.PhotoStudio.Background.get -> System.Numerics.Vector3
+Aibou.Modeling.Studio.PhotoStudio.Background.init -> void
+Aibou.Modeling.Studio.PhotoStudio.Key.get -> System.Numerics.Vector3
+Aibou.Modeling.Studio.PhotoStudio.Key.init -> void
+Aibou.Modeling.Studio.PhotoStudio.OutlinePixels.get -> float
+Aibou.Modeling.Studio.PhotoStudio.OutlinePixels.init -> void
+Aibou.Modeling.Studio.PhotoStudio.PhotoStudio() -> void
+Aibou.Modeling.Studio.PhotoStudio.SamplesPerAxis.get -> int
+Aibou.Modeling.Studio.PhotoStudio.SamplesPerAxis.init -> void
+Aibou.Modeling.Studio.PhotoStudio.Shoot(Aibou.Modeling.Studio.StudioView view, System.Collections.Generic.IReadOnlyList<Aibou.Content.Assets.AibouMesh!>! parts, System.Func<Aibou.Shaders.SurfaceValues, Aibou.Shaders.LightValues, Aibou.Shaders.Float3>! shade, System.Func<Aibou.Content.Assets.AibouVertex, System.Numerics.Vector3>? deform = null) -> Aibou.Modeling.Studio.Photo!
+Aibou.Modeling.Studio.PhotoStudio.Size.get -> int
+Aibou.Modeling.Studio.PhotoStudio.Size.init -> void
+Aibou.Modeling.Studio.StudioView
+Aibou.Modeling.Studio.StudioView.CenterX.get -> float
+Aibou.Modeling.Studio.StudioView.CenterX.init -> void
+Aibou.Modeling.Studio.StudioView.CenterY.get -> float
+Aibou.Modeling.Studio.StudioView.CenterY.init -> void
+Aibou.Modeling.Studio.StudioView.Degrees.get -> float
+Aibou.Modeling.Studio.StudioView.Degrees.init -> void
+Aibou.Modeling.Studio.StudioView.Direction.get -> System.Numerics.Vector3
+Aibou.Modeling.Studio.StudioView.Fov.get -> float
+Aibou.Modeling.Studio.StudioView.Fov.init -> void
+Aibou.Modeling.Studio.StudioView.Height.get -> float
+Aibou.Modeling.Studio.StudioView.Height.init -> void
+Aibou.Modeling.Studio.StudioView.Name.get -> string!
+Aibou.Modeling.Studio.StudioView.Name.init -> void
+Aibou.Modeling.Studio.StudioView.StudioView() -> void
+Aibou.Modeling.Studio.StudioView.StudioView(string! Name, float Degrees, float CenterY, float Height, float CenterX = 0, float Fov = 5) -> void
+static Aibou.Modeling.Studio.Photo.ConvertSheet(string! source, string! destination) -> string!
+static Aibou.Modeling.Studio.Photo.Crop(string! path, int width, double x, double y, double span, bool mirror = false) -> Aibou.Modeling.Studio.Photo!
+static Aibou.Modeling.Studio.StudioView.Orbit(string! prefix, System.Collections.Generic.IEnumerable<int>! angles, float center, float height) -> System.Collections.Generic.IEnumerable<Aibou.Modeling.Studio.StudioView>!
+Aibou.Modeling.Studio.GpuStudio
+Aibou.Modeling.Studio.GpuStudio.Poses(Aibou.Modeling.Studio.StudioView view, string! output) -> void
+Aibou.Modeling.Studio.PortraitStudio.Details.get -> Aibou.Modeling.Studio.StudioView[]!
+Aibou.Modeling.Studio.PortraitStudio.Details.init -> void
+Aibou.Modeling.Studio.DrawingSheet.BaselineY.get -> double
+Aibou.Modeling.Studio.DrawingSheet.BaselineY.init -> void
+Aibou.Modeling.Studio.DrawingSheet
+Aibou.Modeling.Studio.DrawingSheet.Scale.get -> double
+Aibou.Modeling.Studio.DrawingSheet.Scale.init -> void
+Aibou.Modeling.Studio.DrawingSheet.EyeY.get -> float
+Aibou.Modeling.Studio.DrawingSheet.EyeY.init -> void
+Aibou.Modeling.Studio.DrawingSheet.Columns.get -> (float Degrees, int Center, int Start, int End)[]!
+Aibou.Modeling.Studio.DrawingSheet.Columns.init -> void
+Aibou.Modeling.Studio.PortraitStudio.Name.get -> string!
+Aibou.Modeling.Studio.PortraitStudio.Name.init -> void
+Aibou.Modeling.Studio.PortraitStudio
+Aibou.Modeling.Studio.PortraitStudio.Full.get -> System.Numerics.Vector2
+Aibou.Modeling.Studio.PortraitStudio.Bust.get -> System.Numerics.Vector2
+Aibou.Modeling.Studio.PortraitStudio.Face.get -> System.Numerics.Vector2
+Aibou.Modeling.Studio.PortraitStudio.Turn.get -> System.Numerics.Vector2
+Aibou.Modeling.Studio.PortraitStudio.Full.init -> void
+Aibou.Modeling.Studio.PortraitStudio.Bust.init -> void
+Aibou.Modeling.Studio.PortraitStudio.Turn.init -> void
+Aibou.Modeling.Studio.PortraitStudio.Face.init -> void
+Aibou.Modeling.Studio.PortraitStudio.Sheet.get -> Aibou.Modeling.Studio.DrawingSheet!
+Aibou.Modeling.Studio.PortraitStudio.Sheet.init -> void
+Aibou.Modeling.Studio.DrawingSheet.Baseline.get -> double
+Aibou.Modeling.Studio.DrawingSheet.Baseline.init -> void
+Aibou.Modeling.Studio.StudioParts
+Aibou.Modeling.Studio.StudioParts.Levels.get -> bool
+Aibou.Modeling.Studio.StudioParts.Levels.init -> void
+Aibou.Modeling.Studio.DrawingSheet.Nearest(float yaw) -> float
+Aibou.Modeling.Studio.StudioParts.Build(string! name, System.Func<Aibou.Modeling.PartCache!, Aibou.Content.Assets.AibouMesh!>! build, params string![]! sources) -> Aibou.Content.Assets.AibouMesh!
+Aibou.Modeling.Studio.DrawingSheet.Compare(Aibou.Modeling.Studio.StudioView view, Aibou.Modeling.Studio.Photo! shot, string! source, string! path) -> string!
+Aibou.Modeling.Studio.GpuStudio.Shoot(Aibou.Modeling.Studio.StudioView view, float blink = 0, float smile = 0) -> Aibou.Modeling.Studio.Photo!
+Aibou.Modeling.Studio.GpuStudio.Live(Aibou.Modeling.Studio.StudioView view, string! output) -> void
+Aibou.Modeling.Studio.GpuStudio.Dispose() -> void
+Aibou.Modeling.Studio.DrawingSheet.DrawingSheet(double Scale, double Baseline, double BaselineY, float EyeY, (float Degrees, int Center, int Start, int End)[]! Columns) -> void
+Aibou.Modeling.Studio.PortraitStudio.PortraitStudio(string! Name, System.Numerics.Vector2 Face, System.Numerics.Vector2 Bust, System.Numerics.Vector2 Turn, System.Numerics.Vector2 Full, Aibou.Modeling.Studio.DrawingSheet! Sheet) -> void
+Aibou.Modeling.Studio.StudioParts.StudioParts(Aibou.Modeling.PartCache! cache, System.Reflection.Assembly! assembly, string? refresh) -> void
+Aibou.Modeling.Studio.GpuStudio.GpuStudio(uint size, Aibou.Rendering.Anime.AnimeCharacter! character, System.Action<Aibou.Core.Hosting.AibouHostBuilder!, uint>! configure, int samples = 1) -> void
+Aibou.Modeling.Studio.PortraitStudio.Run(string![]! args, System.Func<Aibou.Modeling.Studio.StudioParts!, bool, Aibou.Rendering.Anime.AnimeCharacter!>! build, System.Action<Aibou.Core.Hosting.AibouHostBuilder!, uint>! configure) -> void

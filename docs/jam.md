@@ -462,7 +462,8 @@ The signature must be `static SurfaceValues Evaluate(SurfaceValues input)`.
 Copy the input to retain fields you do not change. Its fields have these
 coordinate spaces and units:
 
-- `TexCoord` is the primary mesh UV (`Float2`, dimensionless).
+- `TexCoord` and `TexCoord1` are primary and secondary mesh UVs. `VertexColor`
+  is interpolated RGBA. `WorldPosition` is the deformed world-space point.
 - `RestPosition` is the original mesh position in object space, before morphing
   or vertex modification. `ObjectPosition` is the morphed and modified position
   in object space, before skinning. Both use the mesh's object-space units.
@@ -666,6 +667,37 @@ requirements, or stage-only inputs. The generated contract records
 function. No separate entry or program is registered. The generator reports
 an invalid signature/composition with `AIBOU092` and duplicate providers with
 `AIBOU093`.
+
+### Combine light and shadow on a Standard surface
+
+Use this instead of `[LightEvaluator]` when the material needs to choose
+its own shade colour and threshold. Add both functions to one Standard surface:
+
+```csharp
+[SurfaceEvaluator]
+public static SurfaceValues Evaluate(SurfaceValues input)
+{
+    SurfaceValues result = input;
+    result.BaseColor = input.VertexColor.xyz;
+    return result;
+}
+
+[SurfaceLighting]
+public static Float3 Light(SurfaceValues s, LightValues lights)
+{
+    float key = ShaderMath.Dot(s.Normal, lights.LightDirection) * lights.Shadow;
+    return s.BaseColor * (key > s.TexCoord1.y ? lights.LightColor : s.Custom0.xyz)
+        + lights.LocalLights;
+}
+```
+
+`Light` receives the evaluated material plus original geometry and custom
+rows. `ViewDirection` and `LightDirection` are unit world directions toward
+the camera and sun. `LightColor` includes intensity, not `Shadow` (visibility
+0–1). `AmbientIrradiance` is diffuse receiver irradiance; `LocalLights` is
+already shaded local radiance. Return final linear RGB including any emission;
+the renderer still applies coverage, fog and post effects. Only ForwardMain
+and Transparent call `Light`; these materials bypass deferred shading.
 
 ### Discover, edit, and migrate a material library
 

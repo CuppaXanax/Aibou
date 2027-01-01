@@ -108,7 +108,7 @@ internal sealed class ShaderSurfaceComposition
         string surfacePath = family.SurfacePath
             ?? throw new InvalidOperationException($"Built-in surface family '{family.Name}' has no surface path.");
         bool hasSurfaceHooks = descriptor.MaxDisplacement > 0.0f || descriptor.HasCoverage;
-        bool requiresSurfaceModule = hasSurfaceHooks || descriptor.HasLightEvaluator;
+        bool requiresSurfaceModule = hasSurfaceHooks || descriptor.HasLightEvaluator || descriptor.HasSurfaceLighting;
         ShaderGraph? standardGraph = family.Graph;
         if ((descriptor.HasEvaluator || requiresSurfaceModule) &&
             (descriptor.Family != Aibou.Shaders.ShaderSurfaceFamily.Standard || descriptor.Passes.Count != 0))
@@ -137,7 +137,7 @@ internal sealed class ShaderSurfaceComposition
             wgslSurfaceModule = wgslArtifact.Source;
         }
 
-        if (descriptor.HasEvaluator || descriptor.HasLightEvaluator)
+        if (descriptor.HasEvaluator || descriptor.HasLightEvaluator || descriptor.HasSurfaceLighting)
         {
             if (emitter is null || standardGraph is null || descriptor.Family != Aibou.Shaders.ShaderSurfaceFamily.Standard ||
                 descriptor.Passes.Count != 0 || standardGraph.HasCustomLighting)
@@ -168,7 +168,8 @@ internal sealed class ShaderSurfaceComposition
                 evaluatorGraph,
                 evaluatorEmitter,
                 source,
-                embedEvaluatorSource: !requiresSurfaceModule);
+                embedEvaluatorSource: !requiresSurfaceModule,
+                surfaceLighting: descriptor.HasSurfaceLighting);
             surfacePath = $"Generated/Evaluator_{surface.ContractAssetId:N}_{surface.SurfaceId:N}";
         }
 
@@ -201,7 +202,8 @@ internal sealed class ShaderSurfaceComposition
             Descriptor.MaxDisplacement,
             Descriptor.HasCoverage,
             Descriptor.HasEvaluator,
-            Descriptor.HasLightEvaluator);
+            Descriptor.HasLightEvaluator,
+            Descriptor.HasSurfaceLighting);
         foreach ((ShaderPassId pass, ShaderProgramReference program, ShaderPassSource source) in _overrides)
         {
             shader.AssignPass(pass, source, program);
@@ -365,6 +367,11 @@ internal sealed class ShaderSurfaceComposition
         if (descriptor.HasCoverage)
         {
             names.Add("Coverage");
+        }
+
+        if (descriptor.HasSurfaceLighting)
+        {
+            names.Add("Light");
         }
 
         if (descriptor.HasLightEvaluator)

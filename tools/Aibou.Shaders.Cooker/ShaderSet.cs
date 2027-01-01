@@ -682,7 +682,7 @@ public sealed class ShaderSet
         (available & required) == required;
 
     private static bool HasUnsupportedMeshletSurfaceHooks(ShaderAsset shader) =>
-        shader.HasEvaluator || shader.MaxDisplacement > 0f || shader.HasCoverage || shader.HasLightEvaluator;
+        shader.HasEvaluator || shader.MaxDisplacement > 0f || shader.HasCoverage || shader.HasLightEvaluator || shader.HasSurfaceLighting;
 
     private static void ValidateSurfaceHooksForPass(
         ShaderAsset shader,

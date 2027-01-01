@@ -315,7 +315,7 @@ internal sealed class RayTracingSceneCache : IDisposable
             {
                 displaced++;
             }
-            if (!RaySceneSnapshot.IsStockShader(shader) || shader.HasEvaluator || shader.HasCoverage || shader.HasLightEvaluator)
+            if (!RaySceneSnapshot.IsStockShader(shader) || shader.HasEvaluator || shader.HasCoverage || shader.HasLightEvaluator || shader.HasSurfaceLighting)
             {
                 approximated++;
             }

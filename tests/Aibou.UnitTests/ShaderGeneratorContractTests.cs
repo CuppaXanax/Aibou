@@ -16,6 +16,54 @@ namespace Aibou.UnitTests;
 public sealed class ShaderGeneratorContractTests
 {
     [Fact]
+    public void CharacterModel_UsesDeclaredIdentityAndRejectsInvalidOrDuplicateBuilders()
+    {
+        const string model = """
+            using Aibou.Rendering.Anime;
+            public static class Roster
+            {
+                [CharacterModel("Scout")]
+                public static AnimeCharacter Build() => throw new System.Exception();
+            }
+            """;
+        GeneratorRun run = Run(model, character: true);
+        run.AssertNoErrors();
+        Assert.Contains("Models/Scout.aibouchar", Assert.Single(run.GeneratedSources).SourceText.ToString());
+        Run(model.Replace("Build()", "Build(int size)", StringComparison.Ordinal), character: true).AssertDiagnostic("AIBOUM001");
+        Run(model + """
+            public static class Other
+            {
+                [CharacterModel("scout")]
+                public static AnimeCharacter Make() => null!;
+            }
+            """, character: true).AssertDiagnostic("AIBOUM002");
+    }
+
+    [Fact]
+    public void FinalLighting_RequiresEvaluatorAndRoundTrips()
+    {
+        const string source = """
+            [AibouShader("FinalLight")]
+            [ShaderSurface("FinalLight", ShaderSurfaceFamily.Standard)]
+            internal static partial class FinalLight
+            {
+                [SurfaceEvaluator]
+                internal static SurfaceValues Evaluate(SurfaceValues input) => input;
+
+                [SurfaceLighting]
+                internal static Float3 Light(SurfaceValues s, LightValues l) =>
+                    s.VertexColor.xyz * l.Shadow + l.LocalLights;
+            }
+            """;
+        GeneratorRun run = Run(source);
+        run.AssertNoErrors();
+        ShaderContract contract = ShaderContractCodec.Deserialize(run.Constant("__AibouShaderManifest"));
+        Assert.True(Assert.Single(contract.Surfaces).HasSurfaceLighting);
+        Run(source.Replace("[SurfaceEvaluator]", "", StringComparison.Ordinal)).AssertDiagnostic("AIBOU092");
+        Run(source.Replace("LightValues l", "SurfaceValues l", StringComparison.Ordinal)).AssertDiagnostic("AIBOU092");
+    }
+
+    [Fact]
     public void SingleGraphicsPair_EmitsTypedPassAndStageSignatures()
     {
         const string source = """
@@ -1227,7 +1275,7 @@ public sealed class ShaderGeneratorContractTests
             """).AssertDiagnostic("AIBOU092");
     }
 
-    private static GeneratorRun Run(string source, bool withRHI = false, bool withSurfaceHelpers = false)
+    private static GeneratorRun Run(string source, bool withRHI = false, bool withSurfaceHelpers = false, bool character = false)
     {
         CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
         SyntaxTree tree = CSharpSyntaxTree.ParseText("using Aibou.Shaders;\nusing Aibou.Shaders.Contracts;\nnamespace ContractTests;\n" + source, parseOptions);
@@ -1247,6 +1295,10 @@ public sealed class ShaderGeneratorContractTests
             }
         }
 
+        if (character)
+        {
+            AddReference("Aibou.Rendering.Anime.dll");
+        }
         if (withRHI)
         {
             AddReference("Aibou.RHI.dll");
@@ -1266,7 +1318,7 @@ public sealed class ShaderGeneratorContractTests
             references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            [new ShaderGenerator().AsSourceGenerator()],
+            [character ? new CharacterModelGenerator().AsSourceGenerator() : new ShaderGenerator().AsSourceGenerator()],
             parseOptions: parseOptions);
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out Compilation output, out ImmutableArray<Diagnostic> diagnostics);
         return new GeneratorRun(output, diagnostics, driver.GetRunResult().Results.Single().GeneratedSources);

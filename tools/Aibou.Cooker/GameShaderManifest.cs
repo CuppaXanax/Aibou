@@ -437,7 +437,7 @@ internal sealed class GameShaderManifest
         bool isEntryFreeStandardSurface = contract.Kind == ShaderContractKind.Template &&
             contract.Surfaces.Count == 1 &&
             contract.Surfaces[0] is { Family: ShaderSurfaceFamily.Standard } surface &&
-            (surface.HasEvaluator || surface.MaxDisplacement > 0f || surface.HasCoverage || surface.HasLightEvaluator);
+            (surface.HasEvaluator || surface.MaxDisplacement > 0f || surface.HasCoverage || surface.HasLightEvaluator || surface.HasSurfaceLighting);
         if (entries.Length == 0 && !isEntryFreeStandardSurface)
         {
             throw InvalidManifest(typeName, assemblyName, $"program contract '{contract.Name}' has no generated entries.");

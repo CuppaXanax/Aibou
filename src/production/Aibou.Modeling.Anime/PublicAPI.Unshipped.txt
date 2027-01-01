@@ -1,0 +1,224 @@
+Aibou.Modeling.Anime.CharacterBuilder
+Aibou.Modeling.Anime.FaceDrawing
+Aibou.Modeling.Anime.FaceDrawing.Atlas(int width = 1024) -> Aibou.Content.Assets.AibouTexture!
+Aibou.Modeling.Anime.FaceDrawing.Brow.get -> System.Numerics.Vector2[]!
+Aibou.Modeling.Anime.FaceDrawing.Brow.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Colors.get -> Aibou.Modeling.Anime.FacePalette!
+Aibou.Modeling.Anime.FaceDrawing.Colors.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Crease.get -> System.Numerics.Vector2[]!
+Aibou.Modeling.Anime.FaceDrawing.Crease.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Details.get -> (System.Numerics.Vector2[]! Points, float Width, int Color)[]!
+Aibou.Modeling.Anime.FaceDrawing.Details.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Draw(Aibou.Modeling.Anime.FaceExpression expression, int width = 1024) -> Aibou.Content.Assets.AibouTexture!
+Aibou.Modeling.Anime.FaceDrawing.Extent.get -> System.Numerics.Vector2
+Aibou.Modeling.Anime.FaceDrawing.Extent.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Eye.get -> System.Numerics.Vector2
+Aibou.Modeling.Anime.FaceDrawing.Eye.init -> void
+Aibou.Modeling.Anime.FaceDrawing.FaceDrawing(System.Numerics.Vector2 Origin, System.Numerics.Vector2 Extent, System.Numerics.Vector2 Eye, System.Numerics.Vector2 Iris, System.Numerics.Vector2 Pupil, System.Numerics.Vector2[]! Upper, System.Numerics.Vector2[]! Lower, System.Numerics.Vector2[]! Lash, System.Numerics.Vector2[]![]! Tufts, System.Numerics.Vector2[]! Crease, System.Numerics.Vector2[]! Brow, System.Numerics.Vector2[]! Mouth, System.Numerics.Vector2[]! Nose, Aibou.Modeling.Anime.FacePalette! Colors) -> void
+Aibou.Modeling.Anime.FaceDrawing.Iris.get -> System.Numerics.Vector2
+Aibou.Modeling.Anime.FaceDrawing.Iris.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Lash.get -> System.Numerics.Vector2[]!
+Aibou.Modeling.Anime.FaceDrawing.Lash.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Lower.get -> System.Numerics.Vector2[]!
+Aibou.Modeling.Anime.FaceDrawing.Lower.init -> void
+Aibou.Modeling.Anime.FaceDrawing.LowerLashes.get -> (System.Numerics.Vector2 Start, System.Numerics.Vector2 End, float Width)[]!
+Aibou.Modeling.Anime.FaceDrawing.LowerLashes.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Mouth.get -> System.Numerics.Vector2[]!
+Aibou.Modeling.Anime.FaceDrawing.Mouth.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Nose.get -> System.Numerics.Vector2[]!
+Aibou.Modeling.Anime.FaceDrawing.Nose.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Origin.get -> System.Numerics.Vector2
+Aibou.Modeling.Anime.FaceDrawing.Origin.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Pupil.get -> System.Numerics.Vector2
+Aibou.Modeling.Anime.FaceDrawing.Pupil.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Tufts.get -> System.Numerics.Vector2[]![]!
+Aibou.Modeling.Anime.FaceDrawing.Tufts.init -> void
+Aibou.Modeling.Anime.FaceDrawing.Upper.get -> System.Numerics.Vector2[]!
+Aibou.Modeling.Anime.FaceDrawing.Upper.init -> void
+Aibou.Modeling.Anime.FaceDrawing.UV(System.Numerics.Vector2 point) -> System.Numerics.Vector2
+Aibou.Modeling.Anime.FaceExpression
+Aibou.Modeling.Anime.FaceExpression.Behind.get -> float
+Aibou.Modeling.Anime.FaceExpression.Behind.init -> void
+Aibou.Modeling.Anime.FaceExpression.Closed.get -> float
+Aibou.Modeling.Anime.FaceExpression.Closed.init -> void
+Aibou.Modeling.Anime.FaceExpression.FaceExpression() -> void
+Aibou.Modeling.Anime.FaceExpression.FaceExpression(float Closed, float Smile, float Side, System.Numerics.Vector2 Slant, float Behind = 0) -> void
+Aibou.Modeling.Anime.FaceExpression.Side.get -> float
+Aibou.Modeling.Anime.FaceExpression.Side.init -> void
+Aibou.Modeling.Anime.FaceExpression.Slant.get -> System.Numerics.Vector2
+Aibou.Modeling.Anime.FaceExpression.Slant.init -> void
+Aibou.Modeling.Anime.FaceExpression.Smile.get -> float
+Aibou.Modeling.Anime.FaceExpression.Smile.init -> void
+Aibou.Modeling.Anime.FacePalette
+Aibou.Modeling.Anime.FacePalette.Brow.get -> int
+Aibou.Modeling.Anime.FacePalette.Brow.init -> void
+Aibou.Modeling.Anime.FacePalette.FacePalette(int Ink, int Brow, int Mouth, int Nose, int White, int LidShade, int Rim, int IrisTop, int IrisMiddle, int IrisLower, int IrisBottom, int Pupil, int Gleam) -> void
+Aibou.Modeling.Anime.FacePalette.Gleam.get -> int
+Aibou.Modeling.Anime.FacePalette.Gleam.init -> void
+Aibou.Modeling.Anime.FacePalette.Ink.get -> int
+Aibou.Modeling.Anime.FacePalette.Ink.init -> void
+Aibou.Modeling.Anime.FacePalette.IrisBottom.get -> int
+Aibou.Modeling.Anime.FacePalette.IrisBottom.init -> void
+Aibou.Modeling.Anime.FacePalette.IrisLower.get -> int
+Aibou.Modeling.Anime.FacePalette.IrisLower.init -> void
+Aibou.Modeling.Anime.FacePalette.IrisMiddle.get -> int
+Aibou.Modeling.Anime.FacePalette.IrisMiddle.init -> void
+Aibou.Modeling.Anime.FacePalette.IrisTop.get -> int
+Aibou.Modeling.Anime.FacePalette.IrisTop.init -> void
+Aibou.Modeling.Anime.FacePalette.LidShade.get -> int
+Aibou.Modeling.Anime.FacePalette.LidShade.init -> void
+Aibou.Modeling.Anime.FacePalette.Mouth.get -> int
+Aibou.Modeling.Anime.FacePalette.Mouth.init -> void
+Aibou.Modeling.Anime.FacePalette.Nose.get -> int
+Aibou.Modeling.Anime.FacePalette.Nose.init -> void
+Aibou.Modeling.Anime.FacePalette.Pupil.get -> int
+Aibou.Modeling.Anime.FacePalette.Pupil.init -> void
+Aibou.Modeling.Anime.FacePalette.Rim.get -> int
+Aibou.Modeling.Anime.FacePalette.Rim.init -> void
+Aibou.Modeling.Anime.FacePalette.White.get -> int
+Aibou.Modeling.Anime.FacePalette.White.init -> void
+Aibou.Modeling.Anime.HairCurtain
+Aibou.Modeling.Anime.HairCurtain.Drape.get -> double[]![]!
+Aibou.Modeling.Anime.HairCurtain.Drape.init -> void
+Aibou.Modeling.Anime.HairCurtain.HairCurtain(double[]![]! Drape, double[]![]! Taper, double[]![]! Widest, double[]! Tips, float[]![]! Highlights) -> void
+Aibou.Modeling.Anime.HairCurtain.Highlights.get -> float[]![]!
+Aibou.Modeling.Anime.HairCurtain.Highlights.init -> void
+Aibou.Modeling.Anime.HairCurtain.Taper.get -> double[]![]!
+Aibou.Modeling.Anime.HairCurtain.Taper.init -> void
+Aibou.Modeling.Anime.HairCurtain.Tips.get -> double[]!
+Aibou.Modeling.Anime.HairCurtain.Tips.init -> void
+Aibou.Modeling.Anime.HairCurtain.Widest.get -> double[]![]!
+Aibou.Modeling.Anime.HairCurtain.Widest.init -> void
+Aibou.Modeling.Anime.HairFringe
+Aibou.Modeling.Anime.HairFringe.Comb.get -> double[]![]!
+Aibou.Modeling.Anime.HairFringe.Comb.init -> void
+Aibou.Modeling.Anime.HairFringe.Falloff.get -> double[]![]!
+Aibou.Modeling.Anime.HairFringe.Falloff.init -> void
+Aibou.Modeling.Anime.HairFringe.HairFringe(double[]![]![]! Left, double[]![]![]! Right, double[]![]! Comb, double[]![]! Setback, double[]![]! Falloff, double[]![]! Outward, float[]![]! Highlights, System.Numerics.Vector3 ProfileDrop, double[]![]? Underside = null) -> void
+Aibou.Modeling.Anime.HairFringe.Highlights.get -> float[]![]!
+Aibou.Modeling.Anime.HairFringe.Highlights.init -> void
+Aibou.Modeling.Anime.HairFringe.Left.get -> double[]![]![]!
+Aibou.Modeling.Anime.HairFringe.Left.init -> void
+Aibou.Modeling.Anime.HairFringe.Outward.get -> double[]![]!
+Aibou.Modeling.Anime.HairFringe.Outward.init -> void
+Aibou.Modeling.Anime.HairFringe.ProfileDrop.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.HairFringe.ProfileDrop.init -> void
+Aibou.Modeling.Anime.HairFringe.Right.get -> double[]![]![]!
+Aibou.Modeling.Anime.HairFringe.Right.init -> void
+Aibou.Modeling.Anime.HairFringe.Setback.get -> double[]![]!
+Aibou.Modeling.Anime.HairFringe.Setback.init -> void
+Aibou.Modeling.Anime.HairFringe.Underside.get -> double[]![]?
+Aibou.Modeling.Anime.HairFringe.Underside.init -> void
+Aibou.Modeling.Anime.HairLocks
+Aibou.Modeling.Anime.HairLocks.HairLocks(double[]![]! Inner, double[]![]! Outer, double[]![]! Profile, float[]![]! Highlights, float ProfileFlare, double[]![]? Torso = null) -> void
+Aibou.Modeling.Anime.HairLocks.Highlights.get -> float[]![]!
+Aibou.Modeling.Anime.HairLocks.Highlights.init -> void
+Aibou.Modeling.Anime.HairLocks.Inner.get -> double[]![]!
+Aibou.Modeling.Anime.HairLocks.Inner.init -> void
+Aibou.Modeling.Anime.HairLocks.Outer.get -> double[]![]!
+Aibou.Modeling.Anime.HairLocks.Outer.init -> void
+Aibou.Modeling.Anime.HairLocks.Profile.get -> double[]![]!
+Aibou.Modeling.Anime.HairLocks.Profile.init -> void
+Aibou.Modeling.Anime.HairLocks.ProfileFlare.get -> float
+Aibou.Modeling.Anime.HairLocks.ProfileFlare.init -> void
+Aibou.Modeling.Anime.HairLocks.Torso.get -> double[]![]?
+Aibou.Modeling.Anime.HairLocks.Torso.init -> void
+Aibou.Modeling.Anime.HairStyle
+Aibou.Modeling.Anime.HairStyle.QuarterEase.get -> float
+Aibou.Modeling.Anime.HairStyle.QuarterEase.init -> void
+Aibou.Modeling.Anime.HairStyle.Build(Aibou.Modeling.PartCache! cache) -> Aibou.Content.Assets.AibouMesh!
+Aibou.Modeling.Anime.HairStyle.HairStyle(System.Numerics.Vector3 mid, System.Numerics.Vector3 navy, System.Numerics.Vector3 ink, System.Numerics.Vector3 lining, System.Numerics.Vector3 drawing, double[]![]! toSide, double[]![]! toFront, double[]![]! toBack, double[]![]! line, float[]![]! crown, Aibou.Modeling.Anime.HairFringe? fringe = null, Aibou.Modeling.Anime.HairLocks? locks = null, Aibou.Modeling.Anime.HairCurtain? curtain = null) -> void
+Aibou.Modeling.Anime.HeadShape
+Aibou.Modeling.Anime.HeadShape.Blush.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.HeadShape.Blush.init -> void
+Aibou.Modeling.Anime.HeadShape.Build(Aibou.Modeling.PartCache! cache, Aibou.Modeling.Anime.FaceDrawing! drawing) -> Aibou.Content.Assets.AibouMesh!
+Aibou.Modeling.Anime.HeadShape.Cheek.get -> double[]![]!
+Aibou.Modeling.Anime.HeadShape.Cheek.init -> void
+Aibou.Modeling.Anime.HeadShape.CheekRange.get -> System.Numerics.Vector2
+Aibou.Modeling.Anime.HeadShape.CheekRange.init -> void
+Aibou.Modeling.Anime.HeadShape.EarAtlas.get -> System.Numerics.Vector2
+Aibou.Modeling.Anime.HeadShape.EarAtlas.init -> void
+Aibou.Modeling.Anime.HeadShape.EarCenter.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.HeadShape.EarCenter.init -> void
+Aibou.Modeling.Anime.HeadShape.EarRadii.get -> System.Numerics.Vector2
+Aibou.Modeling.Anime.HeadShape.EarRadii.init -> void
+Aibou.Modeling.Anime.HeadShape.Forehead.get -> System.Numerics.Vector2
+Aibou.Modeling.Anime.HeadShape.Forehead.init -> void
+Aibou.Modeling.Anime.HeadShape.FringeCenter.get -> System.Numerics.Vector2
+Aibou.Modeling.Anime.HeadShape.FringeCenter.init -> void
+Aibou.Modeling.Anime.HeadShape.HeadShape(double[]![]! Sections, double[]![]! Profile, double[]![]! Shaded, System.Numerics.Vector3 Pivot, float Scale, float Lift, System.Numerics.Vector3 EarCenter, System.Numerics.Vector2 EarRadii, float Rim, System.Numerics.Vector2 EarAtlas, System.Numerics.Vector3 Skin, System.Numerics.Vector3 Blush, double[]![]! Cheek, System.Numerics.Vector2 Forehead, System.Numerics.Vector2 CheekRange, System.Numerics.Vector2 JawBlend, System.Numerics.Vector2 FringeCenter) -> void
+Aibou.Modeling.Anime.HeadShape.JawBlend.get -> System.Numerics.Vector2
+Aibou.Modeling.Anime.HeadShape.JawBlend.init -> void
+Aibou.Modeling.Anime.HeadShape.Lift.get -> float
+Aibou.Modeling.Anime.HeadShape.Lift.init -> void
+Aibou.Modeling.Anime.HeadShape.Pivot.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.HeadShape.Pivot.init -> void
+Aibou.Modeling.Anime.HeadShape.Profile.get -> double[]![]!
+Aibou.Modeling.Anime.HeadShape.Profile.init -> void
+Aibou.Modeling.Anime.HeadShape.Rim.get -> float
+Aibou.Modeling.Anime.HeadShape.Rim.init -> void
+Aibou.Modeling.Anime.HeadShape.Scale.get -> float
+Aibou.Modeling.Anime.HeadShape.Scale.init -> void
+Aibou.Modeling.Anime.HeadShape.Sections.get -> double[]![]!
+Aibou.Modeling.Anime.HeadShape.Sections.init -> void
+Aibou.Modeling.Anime.HeadShape.Shaded.get -> double[]![]!
+Aibou.Modeling.Anime.HeadShape.Shaded.init -> void
+Aibou.Modeling.Anime.HeadShape.ShadeFringe(Aibou.Content.Assets.AibouMesh! face, Aibou.Content.Assets.AibouMesh! hair) -> void
+Aibou.Modeling.Anime.HeadShape.Skin.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.HeadShape.Skin.init -> void
+static Aibou.Modeling.Anime.FaceDrawing.Linear(int rgb) -> System.Numerics.Vector3
+static Aibou.Modeling.Anime.FaceDrawing.Sample(Aibou.Content.Assets.AibouTexture! texture, Aibou.Shaders.Float2 uv) -> Aibou.Shaders.Float4
+Aibou.Modeling.Anime.DressForm
+Aibou.Modeling.Anime.DressForm.Ankle.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Ankle.init -> void
+Aibou.Modeling.Anime.DressForm.Arm.get -> double[]![]!
+Aibou.Modeling.Anime.DressForm.Arm.init -> void
+Aibou.Modeling.Anime.DressForm.Bust.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Bust.init -> void
+Aibou.Modeling.Anime.DressForm.Chest.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Chest.init -> void
+Aibou.Modeling.Anime.DressForm.Elbow.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Elbow.init -> void
+Aibou.Modeling.Anime.DressForm.FingerRadii.get -> float[]!
+Aibou.Modeling.Anime.DressForm.FingerRadii.init -> void
+Aibou.Modeling.Anime.DressForm.Fingers.get -> System.Numerics.Vector3[]![]!
+Aibou.Modeling.Anime.DressForm.Fingers.init -> void
+Aibou.Modeling.Anime.DressForm.Hip.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Hip.init -> void
+Aibou.Modeling.Anime.DressForm.Hips.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Hips.init -> void
+Aibou.Modeling.Anime.DressForm.Knee.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Knee.init -> void
+Aibou.Modeling.Anime.DressForm.Leg.get -> double[]![]!
+Aibou.Modeling.Anime.DressForm.Leg.init -> void
+Aibou.Modeling.Anime.DressForm.Neck.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Neck.init -> void
+Aibou.Modeling.Anime.DressForm.Shoulder.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Shoulder.init -> void
+Aibou.Modeling.Anime.DressForm.Skeleton(System.Numerics.Vector3 head) -> Aibou.Modeling.Rig!
+Aibou.Modeling.Anime.DressForm.Toe.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Toe.init -> void
+Aibou.Modeling.Anime.DressForm.Torso.get -> double[]![]!
+Aibou.Modeling.Anime.DressForm.Torso.init -> void
+Aibou.Modeling.Anime.DressForm.Trunk(double a, double y, double ease = 0) -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Waist.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Waist.init -> void
+Aibou.Modeling.Anime.DressForm.Wrist.get -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.Wrist.init -> void
+Aibou.Modeling.Anime.Wardrobe
+Aibou.Modeling.Anime.Wardrobe.Belt(float y, float width, float buckleAngle, int leather, int metal, int inlay) -> void
+Aibou.Modeling.Anime.Wardrobe.Boots(double[]![]! shaft, double[]![]! foot, int pairs, int upper, int tongue, int heel, int eye, int cord, int flash) -> void
+Aibou.Modeling.Anime.Wardrobe.Breeches(float waist, float cuff, int cloth, int panel, int seam, int pad, int metal) -> void
+Aibou.Modeling.Anime.Wardrobe.Coat(double[]![]! cut, float hemDrop, float belt, int wool, int lining, int seam, int tape) -> void
+Aibou.Modeling.Anime.Wardrobe.Cravat(float width, float length, int silk, int gold, int stone) -> void
+Aibou.Modeling.Anime.Wardrobe.Finish(string! name) -> Aibou.Content.Assets.AibouMesh!
+Aibou.Modeling.Anime.Wardrobe.Gloves(double[]![]! palm, int leather, int thread) -> void
+Aibou.Modeling.Anime.Wardrobe.Halter(float hem, float collar, int skin, int cloth, int trim, int webbing, int buckle) -> void
+Aibou.Modeling.Anime.Wardrobe.Holster(int side, float height, float length, int strap, int caseColor, int trim, int metal, int accent) -> void
+Aibou.Modeling.Anime.Wardrobe.Sabre(int side, float length, float rake, int leather, int metal, int blade, float draw = 0) -> void
+Aibou.Modeling.Anime.Wardrobe.ShoulderPads(System.Numerics.Vector3 radius, int layers, int enamel, int edging) -> void
+Aibou.Modeling.Anime.Wardrobe.Sleeves(double[]![]! sleeve, float cuff, float band, int bandSide, int cloth, int seam, int patch, int lace, int snap) -> void
+static Aibou.Modeling.Anime.CharacterBuilder.Build(string! name, Aibou.Content.Assets.AibouMesh! body, Aibou.Content.Assets.AibouMesh! head, Aibou.Content.Assets.AibouMesh! hair, Aibou.Modeling.Anime.HeadShape! shape, Aibou.Modeling.Anime.HairStyle! style, Aibou.Modeling.Anime.FaceDrawing! drawing, Aibou.Modeling.Anime.DressForm! form, System.Numerics.Vector3 skinShade, System.Numerics.Vector3 clothShade, int atlasWidth = 1280, bool levels = true) -> Aibou.Rendering.Anime.AnimeCharacter!
+static Aibou.Modeling.Anime.DressForm.Limb(double[]![]! rows, int side, double a, double y, double ease = 0) -> System.Numerics.Vector3
+Aibou.Modeling.Anime.DressForm.DressForm(System.Numerics.Vector3 Hips, System.Numerics.Vector3 Waist, System.Numerics.Vector3 Chest, System.Numerics.Vector3 Bust, System.Numerics.Vector3 Neck, System.Numerics.Vector3 Shoulder, System.Numerics.Vector3 Elbow, System.Numerics.Vector3 Wrist, System.Numerics.Vector3 Hip, System.Numerics.Vector3 Knee, System.Numerics.Vector3 Ankle, System.Numerics.Vector3 Toe, double[]![]! Torso, double[]![]! Leg, double[]![]! Arm, System.Numerics.Vector3[]![]! Fingers, float[]! FingerRadii) -> void
+Aibou.Modeling.Anime.Wardrobe.Wardrobe(Aibou.Modeling.Anime.DressForm! form, Aibou.Modeling.Rig! rig, Aibou.Modeling.PartCache! quality) -> void

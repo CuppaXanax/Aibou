@@ -46,10 +46,39 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
 
     internal static void ApplySurfaceEvaluator(StringBuilder sb, ShaderTargetLanguage language)
     {
+        LoadSurfaceValues(sb, language);
+        sb.Append("    authored = Evaluate(authored);\n")
+          .Append("    s.BaseColor = authored.BaseColor;\n")
+          .Append("    s.Normal = normalize(authored.Normal);\n")
+          .Append("    s.Roughness = clamp(authored.Roughness, 0.04, 1.0);\n");
+    }
+
+    internal static void EmitSurfaceLighting(StringBuilder sb, ShaderTargetLanguage language)
+    {
+        bool hlsl = language == ShaderTargetLanguage.Hlsl;
+        sb.Append(hlsl
+            ? "float3 EvaluateSurfaceLighting(SurfaceOutput s, SurfaceInput i, float3 v, float3 l, float3 color, float shadow, float3 ambient, float3 localLights)\n{\n"
+            : "fn EvaluateSurfaceLighting(s: SurfaceOutput, i: SurfaceInput, v: vec3<f32>, l: vec3<f32>, color: vec3<f32>, shadow: f32, ambient: vec3<f32>, localLights: vec3<f32>) -> vec3<f32>\n{\n");
+        LoadSurfaceValues(sb, language);
+        sb.Append(hlsl ? "    LightValues lights;\n" : "    var lights : LightValues;\n")
+          .Append("    lights.ViewDirection = v;\n")
+          .Append("    lights.LightDirection = l;\n")
+          .Append("    lights.LightColor = color;\n")
+          .Append("    lights.Shadow = shadow;\n")
+          .Append("    lights.AmbientIrradiance = ambient;\n")
+          .Append("    lights.LocalLights = localLights;\n")
+          .Append("    return Light(authored, lights);\n}\n");
+    }
+
+    private static void LoadSurfaceValues(StringBuilder sb, ShaderTargetLanguage language)
+    {
         sb.Append(language == ShaderTargetLanguage.Hlsl
             ? "    SurfaceValues authored;\n"
             : "    var authored : SurfaceValues;\n");
         sb.Append("    authored.TexCoord = i.TexCoord;\n")
+          .Append("    authored.TexCoord1 = i.TexCoord1;\n")
+          .Append("    authored.VertexColor = i.VertexColor;\n")
+          .Append("    authored.WorldPosition = i.WorldPos;\n")
           .Append("    authored.RestPosition = i.RestPosition;\n")
           .Append("    authored.ObjectPosition = i.ObjectPosition;\n")
           .Append("    authored.RestNormal = i.RestNormal;\n")
@@ -59,11 +88,7 @@ public abstract class GraphEmitterBase : IShaderGraphEmitter
           .Append("    authored.Custom3 = objectData[i.ObjectIndex].MaterialCustom[3];\n")
           .Append("    authored.BaseColor = s.BaseColor;\n")
           .Append("    authored.Normal = s.Normal;\n")
-          .Append("    authored.Roughness = s.Roughness;\n")
-          .Append("    authored = Evaluate(authored);\n")
-          .Append("    s.BaseColor = authored.BaseColor;\n")
-          .Append("    s.Normal = normalize(authored.Normal);\n")
-          .Append("    s.Roughness = clamp(authored.Roughness, 0.04, 1.0);\n");
+          .Append("    authored.Roughness = s.Roughness;\n");
     }
     /// <summary>Ends a PostProcess function.</summary>
     public void EndPostProcess(StringBuilder sb) => sb.Append("}\n");

@@ -27,6 +27,8 @@
     <AibouRunAotCompilation Condition="'$(AibouRunAotCompilation)' == '' and '$(Configuration)' == 'Release'">true</AibouRunAotCompilation>
     <AibouContentRoot Condition="'$(AibouContentRoot)' == ''">$(MSBuildProjectDirectory)\Content</AibouContentRoot>
     <AibouCookConfiguration Condition="'$(AibouCookConfiguration)' == ''">$(Configuration)</AibouCookConfiguration>
+    <!-- Keep Debug assemblies identical across commits so the cook cache survives them. -->
+    <EnableSourceControlManagerQueries Condition="'$(EnableSourceControlManagerQueries)' == '' and '$(Configuration)' != 'Release'">false</EnableSourceControlManagerQueries>
   </PropertyGroup>
 
   <ItemGroup>

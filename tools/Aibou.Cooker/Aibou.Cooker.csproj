@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\src\graphics\Aibou.RHI.Vulkan\Aibou.RHI.Vulkan.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.RHI.WebGpu\Aibou.RHI.WebGpu.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.Sprites\Aibou.Rendering.Sprites.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.Anime\Aibou.Rendering.Anime.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.VirtualGeometry\Aibou.Rendering.VirtualGeometry.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.PathTracing\Aibou.Rendering.PathTracing.csproj" />
     <ProjectReference Include="..\Aibou.Shaders.Cooker\Aibou.Shaders.Cooker.csproj" />

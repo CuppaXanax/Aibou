@@ -404,7 +404,7 @@ internal sealed class DrawBatchEncoder
         (material.Template.Shader.MaxDisplacement > 0f ||
          material.Template.Shader.HasCoverage ||
          material.Template.Shader.HasEvaluator ||
-         material.Template.Shader.HasLightEvaluator);
+         material.Template.Shader.HasLightEvaluator || material.Template.Shader.HasSurfaceLighting);
 
     internal static float GetWorldScale(in Matrix4x4 matrix) => ComputeMaxAxisScale(in matrix);
 

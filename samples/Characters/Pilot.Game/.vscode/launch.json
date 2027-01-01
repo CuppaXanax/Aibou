@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Walk — packed Pilot",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "Build Pilot",
+      "program": "${workspaceFolder}\\bin\\Debug\\net11.0\\Pilot.Game.dll",
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

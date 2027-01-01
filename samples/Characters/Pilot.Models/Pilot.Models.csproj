@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Pilot\*.cs" Exclude="..\Pilot\Program.cs" />
+    <ProjectReference Include="..\..\..\src\production\Aibou.Modeling.Anime\Aibou.Modeling.Anime.csproj" />
+    <ProjectReference Include="..\..\..\tools\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

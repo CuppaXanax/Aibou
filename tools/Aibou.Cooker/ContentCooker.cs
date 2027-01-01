@@ -193,11 +193,16 @@ public static class ContentCooker
         int? jobCount = null)
     {
         var jobs = new CookJobs(jobCount ?? Environment.ProcessorCount);
+        var pipeline = CreatePipeline(dxcPath, skinning, shaderAssemblies, graphicsBackends, jobs);
+        foreach (var model in CharacterCooker.Discover(shaderAssemblies ?? [], output, jobs))
+        {
+            pipeline.Register(model);
+        }
         return BuildWithDiagnosticsAsync(
             source,
             output,
             target,
-            CreatePipeline(dxcPath, skinning, shaderAssemblies, graphicsBackends, jobs),
+            pipeline,
             configuration,
             cancellationToken,
             jobs);

@@ -345,7 +345,7 @@ public sealed class RaySceneSnapshot
             shader.GraphAsset is not null ||
             shader.HasEvaluator ||
             shader.HasCoverage ||
-            shader.HasLightEvaluator)
+            shader.HasLightEvaluator || shader.HasSurfaceLighting)
         {
             return RaySceneUnsupportedReason.CustomShader;
         }

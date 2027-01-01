@@ -207,6 +207,25 @@ jobs:
             -p:Version="$PKG_VERSION" \
             -p:AibouJoltPrebuiltRoot="$GITHUB_WORKSPACE/artifacts/jolt-native"
 
+      - name: Verify character packages and SDK payload
+        shell: pwsh
+        run: |
+          foreach ($id in 'Aibou.Modeling','Aibou.Modeling.HardSurface','Aibou.Modeling.Anime','Aibou.Modeling.Studio','Aibou.Rendering.Anime') {
+            if (!(Get-ChildItem "artifacts/packages/$id.[0-9]*.nupkg")) { throw "Missing $id package." }
+          }
+          foreach ($id in 'Aibou.Sdk','Aibou.Templates') {
+            $pkg = Get-ChildItem "artifacts/packages/$id.[0-9]*.nupkg" | Select-Object -First 1
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
+            try {
+              $required = if ($id -eq 'Aibou.Sdk') {
+                'tools/cooker/Aibou.Rendering.Anime.dll','tools/analyzers/Aibou.Shaders.Generator.dll'
+              } else { 'content/Jam/characters.md' }
+              foreach ($path in $required) {
+                if (!$zip.GetEntry($path)) { throw "Missing $path in $id." }
+              }
+            } finally { $zip.Dispose() }
+          }
+
       - name: Verify Aibou.Plugin.Jolt.nupkg contains all 5 native targets
         shell: pwsh
         run: |

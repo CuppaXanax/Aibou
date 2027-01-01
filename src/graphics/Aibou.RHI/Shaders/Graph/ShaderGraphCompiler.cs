@@ -39,7 +39,8 @@ public static class ShaderGraphCompiler
         ShaderGraph graph,
         IShaderGraphEmitter emitter,
         string evaluatorSource,
-        bool embedEvaluatorSource = true)
+        bool embedEvaluatorSource = true,
+        bool surfaceLighting = false)
     {
         ArgumentNullException.ThrowIfNull(emitter);
         ArgumentException.ThrowIfNullOrWhiteSpace(evaluatorSource);
@@ -47,14 +48,16 @@ public static class ShaderGraphCompiler
             graph,
             [emitter],
             embedEvaluatorSource ? evaluatorSource : null,
-            invokeEvaluator: true);
+            invokeEvaluator: true,
+            surfaceLighting: surfaceLighting);
     }
 
     private static ShaderGraphCompilation CompileCore(
         ShaderGraph graph,
         IShaderGraphEmitter[] emitters,
         string? evaluatorSource,
-        bool invokeEvaluator)
+        bool invokeEvaluator,
+        bool surfaceLighting = false)
     {
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentNullException.ThrowIfNull(emitters);
@@ -72,11 +75,11 @@ public static class ShaderGraphCompiler
             ArgumentNullException.ThrowIfNull(emitter);
             if (emitter.Language == ShaderTargetLanguage.Hlsl)
             {
-                hlsl = Emit(graph, order, emitter, evaluatorSource, invokeEvaluator);
+                hlsl = Emit(graph, order, emitter, evaluatorSource, invokeEvaluator, surfaceLighting);
             }
             else if (emitter.Language == ShaderTargetLanguage.Wgsl)
             {
-                wgsl = Emit(graph, order, emitter, evaluatorSource, invokeEvaluator);
+                wgsl = Emit(graph, order, emitter, evaluatorSource, invokeEvaluator, surfaceLighting);
             }
             else
             {
@@ -152,7 +155,8 @@ public static class ShaderGraphCompiler
         ImmutableArray<ShaderNodeId> order,
         IShaderGraphEmitter emitter,
         string? evaluator,
-        bool invokeEvaluator)
+        bool invokeEvaluator,
+        bool surfaceLighting)
     {
         var sb = new StringBuilder(4096);
         if (evaluator is not null)
@@ -174,6 +178,10 @@ public static class ShaderGraphCompiler
                 GraphEmitterBase.ApplySurfaceEvaluator(sb, emitter.Language);
             }
             emitter.EndSurface(sb);
+            if (surfaceLighting)
+            {
+                GraphEmitterBase.EmitSurfaceLighting(sb, emitter.Language);
+            }
         }
 
         if (graph.HasCustomLighting)

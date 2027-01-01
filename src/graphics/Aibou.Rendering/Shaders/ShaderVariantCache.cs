@@ -159,7 +159,7 @@ public sealed class ShaderVariantCache
 
                 string identity = ShaderProgramLinker.HasSurfaceHooks(asset)
                     ? FormattableString.Invariant(
-                        $"pass:{asset.Name}:{sourcePath}:{key.Pass}:{key.Stage}:{entryPoint}:{key.Permutation.Features:X}:{key.Permutation.ShadingModel}:{targetProfile}:surface={surfaceFingerprint}:modulePath={asset.SurfaceModulePath}:module={moduleFingerprint}:modifier={asset.MaxDisplacement > 0.0f}:coverage={asset.HasCoverage}:maxDisplacement={asset.MaxDisplacement:R}:evaluator={asset.HasEvaluator}:lightEvaluator={asset.HasLightEvaluator}")
+                        $"pass:{asset.Name}:{sourcePath}:{key.Pass}:{key.Stage}:{entryPoint}:{key.Permutation.Features:X}:{key.Permutation.ShadingModel}:{targetProfile}:surface={surfaceFingerprint}:modulePath={asset.SurfaceModulePath}:module={moduleFingerprint}:modifier={asset.MaxDisplacement > 0.0f}:coverage={asset.HasCoverage}:maxDisplacement={asset.MaxDisplacement:R}:evaluator={asset.HasEvaluator}:lightEvaluator={asset.HasLightEvaluator}:surfaceLighting={asset.HasSurfaceLighting}")
                     : $"pass:{asset.Name}:{sourcePath}:{key.Pass}:{key.Stage}:{entryPoint}:{key.Permutation.Features:X}:{key.Permutation.ShadingModel}:{targetProfile}";
                 result = archive.Resolve(identity, PrepareRequest);
             }

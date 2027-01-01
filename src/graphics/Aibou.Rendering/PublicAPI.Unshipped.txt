@@ -1847,6 +1847,7 @@ Aibou.Rendering.Shaders.ShaderAsset.GraphCompilation.get -> Aibou.RHI.Shaders.Gr
 Aibou.Rendering.Shaders.ShaderAsset.HasCoverage.get -> bool
 Aibou.Rendering.Shaders.ShaderAsset.HasEvaluator.get -> bool
 Aibou.Rendering.Shaders.ShaderAsset.HasLightEvaluator.get -> bool
+Aibou.Rendering.Shaders.ShaderAsset.HasSurfaceLighting.get -> bool
 Aibou.Rendering.Shaders.ShaderAsset.Id.get -> ushort
 Aibou.Rendering.Shaders.ShaderAsset.MaxDisplacement.get -> float
 Aibou.Rendering.Shaders.ShaderAsset.Name.get -> string!

@@ -466,6 +466,19 @@ limitations and reviewed budgets for each before marking it complete. Keep
 bug fixes, performance work and backend conformance active. Reopen design
 only for a demonstrated production gap.
 
+### Final forward lighting
+
+A per-light response cannot draw a coloured shadow boundary: the renderer
+multiplies visibility after that response. A Standard material can instead
+pair `[SurfaceEvaluator]` with `[SurfaceLighting]` (not `[LightEvaluator]`).
+The optional `hasSurfaceLighting` schema-5 flag selects a forward-only
+composition, returning final linear RGB on both backends. The graph bridges
+the same vertex colour, UV sets, world position and custom rows to both
+functions, but the second reads the evaluated base colour, normal and
+roughness without sampling the material twice. The engine retains shadow
+sampling, local light selection, irradiance, coverage and fog. Existing
+contracts omit the flag and retain their original behaviour.
+
 This is not feature parity with another engine. It does not freeze the shader
 language, lighting algorithms, GI, virtual geometry, render graph, editor or
 future offline rendering. The next renderer initiative should be able to
