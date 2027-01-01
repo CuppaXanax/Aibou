@@ -1,7 +1,7 @@
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Aibou.Content.Assets;
+using Aibou.Content.Serialization;
 
 namespace Aibou.Modeling;
 
@@ -17,31 +17,23 @@ public sealed class PartCache(string directory, bool preview = false)
     /// <summary>Increases sampling pitch in preview mode.</summary>
     public double Cell(double size) => preview ? size * 2 : size;
 
-    /// <summary>Returns a new, mutable mesh. The cache stores vertex/index streams, not imported morph targets.</summary>
+    /// <summary>Returns a mutable mesh, preserving level ranges, meshlets and skinning data.</summary>
     public AibouMesh Part(string name, string revision, Func<AibouMesh> build, bool refresh = false)
     {
         Directory.CreateDirectory(directory);
-        string key = $"2:{preview}:{name}";
+        string key = $"3:{preview}:{name}";
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
         byte[] stamp = SHA256.HashData(Encoding.UTF8.GetBytes($"{typeof(Forms).Module.ModuleVersionId}:{revision}"));
         string path = Path.Combine(directory, hash + ".mesh");
         if (!refresh && File.Exists(path))
         {
             using BinaryReader input = new(File.OpenRead(path));
-            if (input.BaseStream.Length >= stamp.Length + 8 && input.ReadBytes(stamp.Length).AsSpan().SequenceEqual(stamp))
+            if (input.ReadBytes(stamp.Length).AsSpan().SequenceEqual(stamp) &&
+                input.BaseStream.Length >= stamp.Length + 8 && input.ReadInt64() == input.BaseStream.Length)
             {
-                int nv = input.ReadInt32();
-                int ni = input.ReadInt32();
-                long bytes = input.BaseStream.Length - input.BaseStream.Position;
-                if (nv >= 0 && ni >= 0 && bytes == (long)nv * Marshal.SizeOf<AibouVertex>() + 4L * ni)
-                {
-                    AibouVertex[] vertices = new AibouVertex[nv];
-                    uint[] indices = new uint[ni];
-                    input.BaseStream.ReadExactly(MemoryMarshal.AsBytes(vertices.AsSpan()));
-                    input.BaseStream.ReadExactly(MemoryMarshal.AsBytes(indices.AsSpan()));
-                    Reused++;
-                    return Forms.Mesh(name, vertices, indices);
-                }
+                AibouMesh cached = AibouBinaryCodec.ReadMesh(input.BaseStream);
+                Reused++;
+                return cached;
             }
         }
         AibouMesh mesh = build();
@@ -51,10 +43,10 @@ public sealed class PartCache(string directory, bool preview = false)
             using (BinaryWriter output = new(File.Create(staging)))
             {
                 output.Write(stamp);
-                output.Write(mesh.Vertices.Length);
-                output.Write(mesh.Indices.Length);
-                output.Write(MemoryMarshal.AsBytes(mesh.Vertices.AsSpan()));
-                output.Write(MemoryMarshal.AsBytes(mesh.Indices.AsSpan()));
+                output.Write(0L);
+                AibouBinaryCodec.WriteMesh(output.BaseStream, mesh);
+                output.BaseStream.Position = stamp.Length;
+                output.Write(output.BaseStream.Length);
             }
             File.Move(staging, path, true);
         }
@@ -63,6 +55,6 @@ public sealed class PartCache(string directory, bool preview = false)
             File.Delete(staging);
         }
         Built++;
-        return Forms.Mesh(name, mesh.Vertices, mesh.Indices);
+        return mesh;
     }
 }

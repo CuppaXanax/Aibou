@@ -196,11 +196,46 @@ public static class Tooling
         List<AibouMesh> parts = [];
         for (int i = 1; i < profile.Length; i++)
         {
-            parts.Add(Grid(sides, 1, (u, v) =>
+            Vector2 a = profile[i - 1], b = profile[i];
+            if (a.X < 0 || b.X < 0 || a == b)
             {
-                Vector2 point = profile[i - 1 + (int)v];
-                return new(point.X * (float)Math.Sin(u * Math.Tau), point.Y, point.X * (float)Math.Cos(u * Math.Tau));
-            }, wrap: true));
+                throw new ArgumentException("Expected distinct adjacent points and nonnegative radii.", nameof(profile));
+            }
+            if (a.X == 0 && b.X == 0)
+            {
+                continue;
+            }
+            Vector2 slope = Vector2.Normalize(b - a);
+            AibouVertex[] vertices = new AibouVertex[2 * (sides + 1)];
+            List<uint> indices = [];
+            for (int k = 0; k <= sides; k++)
+            {
+                Vector2 axis = Radial(MathF.Tau * (k % sides) / sides);
+                for (int end = 0; end < 2; end++)
+                {
+                    Vector2 p = end == 0 ? a : b;
+                    vertices[2 * k + end] = new()
+                    {
+                        Position = new(p.X * axis.Y, p.Y, p.X * axis.X),
+                        Normal = new(slope.Y * axis.Y, -slope.X, slope.Y * axis.X),
+                        Tangent = new(axis.X, 0, -axis.Y, 1),
+                        TexCoord = new((float)k / sides, end)
+                    };
+                }
+                if (k < sides)
+                {
+                    uint j = (uint)(2 * k);
+                    if (a.X > 0)
+                    {
+                        indices.AddRange([j, j + 2, j + 3]);
+                    }
+                    if (b.X > 0)
+                    {
+                        indices.AddRange([j, j + 3, j + 1]);
+                    }
+                }
+            }
+            parts.Add(Mesh("Lathe band", vertices, [.. indices]));
         }
         return Join("Revolution", [.. parts]);
     }
@@ -208,6 +243,10 @@ public static class Tooling
     /// <summary>Smooth ring about Z.</summary>
     public static AibouMesh Torus(float radius, float wire, int sides = 32, int segments = 10)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(wire);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(radius, wire);
+        ArgumentOutOfRangeException.ThrowIfLessThan(sides, 3);
+        ArgumentOutOfRangeException.ThrowIfLessThan(segments, 3);
         AibouMesh mesh = Grid(sides, segments, (u, v) =>
         {
             Vector2 axis = Radial((float)(u * Math.Tau));

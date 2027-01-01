@@ -77,20 +77,48 @@ public static class Forms
         };
     }
 
-    /// <summary>Concatenates generated streams with rebased indices.</summary>
+    /// <summary>Concatenates generated streams with rebased indices, preserving matching LOD ranges and meshlets.</summary>
     public static AibouMesh Join(string name, params ReadOnlySpan<AibouMesh> parts)
     {
         List<AibouVertex> vertices = [];
         List<uint> indices = [];
+        int count = parts.Length == 0 ? 1 : Math.Max(1, parts[0].Lods.Length);
         foreach (AibouMesh part in parts)
         {
-            foreach (uint index in part.Indices)
+            if (Math.Max(1, part.Lods.Length) != count)
             {
-                indices.Add((uint)vertices.Count + index);
+                throw new ArgumentException("Generate matching levels for every part.", nameof(parts));
             }
             vertices.AddRange(part.Vertices);
         }
-        return Mesh(name, [.. vertices], [.. indices]);
+        MeshLod[] levels = new MeshLod[count];
+        for (int i = 0; i < count; i++)
+        {
+            List<MeshletCluster> clusters = [];
+            uint start = (uint)indices.Count;
+            uint vertexBase = 0;
+            float error = 0;
+            foreach (AibouMesh part in parts)
+            {
+                var lod = part.Lods.Length == 0 ? new MeshLod { IndexCount = (uint)part.Indices.Length } : part.Lods[i];
+                foreach (var cluster in lod.Meshlets)
+                {
+                    var moved = cluster;
+                    moved.TriangleOffset = cluster.TriangleOffset - lod.IndexOffset + (uint)indices.Count;
+                    clusters.Add(moved);
+                }
+                foreach (uint index in part.Indices.AsSpan((int)lod.IndexOffset, (int)lod.IndexCount))
+                {
+                    indices.Add(vertexBase + index);
+                }
+                vertexBase += (uint)part.Vertices.Length;
+                error = Math.Max(error, lod.MaxScreenSpaceError);
+            }
+            levels[i] = new() { LodIndex = i, IndexOffset = start, IndexCount = (uint)indices.Count - start,
+                MaxScreenSpaceError = error, Meshlets = [.. clusters] };
+        }
+        var mesh = Mesh(name, [.. vertices], [.. indices]);
+        return new() { Name = name, Vertices = mesh.Vertices, Indices = mesh.Indices, Bounds = mesh.Bounds, Lods = levels };
     }
 
     /// <summary>Upload each part through the caller's content manager and bind the returned handles.</summary>
