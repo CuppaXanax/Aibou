@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using Aibou.Content.Assets;
+using Aibou.Modeling.Anime;
 using Aibou.Rendering.Anime;
 
 namespace Aibou.Modeling.Studio;

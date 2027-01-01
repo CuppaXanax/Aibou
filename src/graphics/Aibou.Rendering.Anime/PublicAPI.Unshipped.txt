@@ -6,78 +6,6 @@ Aibou.Rendering.Anime.AnimeKind.Hair = 3 -> Aibou.Rendering.Anime.AnimeKind
 Aibou.Rendering.Anime.AnimeKind.Skin = 0 -> Aibou.Rendering.Anime.AnimeKind
 Aibou.Rendering.Anime.AnimeSurface
 Aibou.Rendering.Anime.AnimeSurface.Surfaces
-Aibou.Rendering.Anime.FaceDrawing
-Aibou.Rendering.Anime.FaceDrawing.Details.get -> (System.Numerics.Vector2[]! Points, float Width, int Color)[]!
-Aibou.Rendering.Anime.FaceDrawing.Details.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Brow.get -> System.Numerics.Vector2[]!
-Aibou.Rendering.Anime.FaceDrawing.Brow.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Colors.get -> Aibou.Rendering.Anime.FacePalette!
-Aibou.Rendering.Anime.FaceDrawing.Colors.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Crease.get -> System.Numerics.Vector2[]!
-Aibou.Rendering.Anime.FaceDrawing.Crease.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Draw(Aibou.Rendering.Anime.FaceExpression expression, int width = 1024) -> Aibou.Content.Assets.AibouTexture!
-Aibou.Rendering.Anime.FaceDrawing.Extent.get -> System.Numerics.Vector2
-Aibou.Rendering.Anime.FaceDrawing.Extent.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Eye.get -> System.Numerics.Vector2
-Aibou.Rendering.Anime.FaceDrawing.Eye.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Iris.get -> System.Numerics.Vector2
-Aibou.Rendering.Anime.FaceDrawing.Iris.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Lash.get -> System.Numerics.Vector2[]!
-Aibou.Rendering.Anime.FaceDrawing.Lash.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Lower.get -> System.Numerics.Vector2[]!
-Aibou.Rendering.Anime.FaceDrawing.Lower.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Mouth.get -> System.Numerics.Vector2[]!
-Aibou.Rendering.Anime.FaceDrawing.Mouth.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Nose.get -> System.Numerics.Vector2[]!
-Aibou.Rendering.Anime.FaceDrawing.Nose.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Origin.get -> System.Numerics.Vector2
-Aibou.Rendering.Anime.FaceDrawing.Origin.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Pupil.get -> System.Numerics.Vector2
-Aibou.Rendering.Anime.FaceDrawing.Pupil.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Tufts.get -> System.Numerics.Vector2[]![]!
-Aibou.Rendering.Anime.FaceDrawing.Tufts.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Upper.get -> System.Numerics.Vector2[]!
-Aibou.Rendering.Anime.FaceDrawing.Upper.init -> void
-Aibou.Rendering.Anime.FaceDrawing.UV(System.Numerics.Vector2 point) -> System.Numerics.Vector2
-Aibou.Rendering.Anime.FaceExpression
-Aibou.Rendering.Anime.FaceExpression.Behind.get -> float
-Aibou.Rendering.Anime.FaceExpression.Behind.init -> void
-Aibou.Rendering.Anime.FaceExpression.Closed.get -> float
-Aibou.Rendering.Anime.FaceExpression.Closed.init -> void
-Aibou.Rendering.Anime.FaceExpression.FaceExpression() -> void
-Aibou.Rendering.Anime.FaceExpression.Side.get -> float
-Aibou.Rendering.Anime.FaceExpression.Side.init -> void
-Aibou.Rendering.Anime.FaceExpression.Slant.get -> System.Numerics.Vector2
-Aibou.Rendering.Anime.FaceExpression.Slant.init -> void
-Aibou.Rendering.Anime.FaceExpression.Smile.get -> float
-Aibou.Rendering.Anime.FaceExpression.Smile.init -> void
-Aibou.Rendering.Anime.FacePalette
-Aibou.Rendering.Anime.FacePalette.Brow.get -> int
-Aibou.Rendering.Anime.FacePalette.Brow.init -> void
-Aibou.Rendering.Anime.FacePalette.Gleam.get -> int
-Aibou.Rendering.Anime.FacePalette.Gleam.init -> void
-Aibou.Rendering.Anime.FacePalette.Ink.get -> int
-Aibou.Rendering.Anime.FacePalette.Ink.init -> void
-Aibou.Rendering.Anime.FacePalette.IrisBottom.get -> int
-Aibou.Rendering.Anime.FacePalette.IrisBottom.init -> void
-Aibou.Rendering.Anime.FacePalette.IrisLower.get -> int
-Aibou.Rendering.Anime.FacePalette.IrisLower.init -> void
-Aibou.Rendering.Anime.FacePalette.IrisMiddle.get -> int
-Aibou.Rendering.Anime.FacePalette.IrisMiddle.init -> void
-Aibou.Rendering.Anime.FacePalette.IrisTop.get -> int
-Aibou.Rendering.Anime.FacePalette.IrisTop.init -> void
-Aibou.Rendering.Anime.FacePalette.LidShade.get -> int
-Aibou.Rendering.Anime.FacePalette.LidShade.init -> void
-Aibou.Rendering.Anime.FacePalette.Mouth.get -> int
-Aibou.Rendering.Anime.FacePalette.Mouth.init -> void
-Aibou.Rendering.Anime.FacePalette.Nose.get -> int
-Aibou.Rendering.Anime.FacePalette.Nose.init -> void
-Aibou.Rendering.Anime.FacePalette.Pupil.get -> int
-Aibou.Rendering.Anime.FacePalette.Pupil.init -> void
-Aibou.Rendering.Anime.FacePalette.Rim.get -> int
-Aibou.Rendering.Anime.FacePalette.Rim.init -> void
-Aibou.Rendering.Anime.FacePalette.White.get -> int
-Aibou.Rendering.Anime.FacePalette.White.init -> void
 static Aibou.Rendering.Anime.AnimeSurface.Contract.get -> Aibou.Shaders.Contracts.ShaderContract!
 static Aibou.Rendering.Anime.AnimeSurface.CreateModule() -> Aibou.Shaders.GeneratedShaderModule!
 static Aibou.Rendering.Anime.AnimeSurface.Evaluate(Aibou.Shaders.SurfaceValues input) -> Aibou.Shaders.SurfaceValues
@@ -88,50 +16,7 @@ static Aibou.Rendering.Anime.AnimeSurface.Paint(Aibou.Shaders.SurfaceValues inpu
 static Aibou.Rendering.Anime.AnimeSurface.Surface.get -> Aibou.Shaders.Contracts.ShaderSurfaceReference
 static Aibou.Rendering.Anime.AnimeSurface.Surfaces.Anime.get -> Aibou.Shaders.Contracts.ShaderSurfaceReference
 static Aibou.Rendering.Anime.AnimeSurface.Wgsl.get -> string!
-static Aibou.Rendering.Anime.FaceDrawing.Linear(int rgb) -> System.Numerics.Vector3
-static Aibou.Rendering.Anime.FaceDrawing.Sample(Aibou.Content.Assets.AibouTexture! texture, Aibou.Shaders.Float2 uv) -> Aibou.Shaders.Float4
-Aibou.Rendering.Anime.FacePalette.FacePalette(int Ink, int Brow, int Mouth, int Nose, int White, int LidShade, int Rim, int IrisTop, int IrisMiddle, int IrisLower, int IrisBottom, int Pupil, int Gleam) -> void
-Aibou.Rendering.Anime.FaceExpression.FaceExpression(float Closed, float Smile, float Side, System.Numerics.Vector2 Slant, float Behind = 0) -> void
-Aibou.Rendering.Anime.FaceDrawing.FaceDrawing(System.Numerics.Vector2 Origin, System.Numerics.Vector2 Extent, System.Numerics.Vector2 Eye, System.Numerics.Vector2 Iris, System.Numerics.Vector2 Pupil, System.Numerics.Vector2[]! Upper, System.Numerics.Vector2[]! Lower, System.Numerics.Vector2[]! Lash, System.Numerics.Vector2[]![]! Tufts, System.Numerics.Vector2[]! Crease, System.Numerics.Vector2[]! Brow, System.Numerics.Vector2[]! Mouth, System.Numerics.Vector2[]! Nose, Aibou.Rendering.Anime.FacePalette! Colors) -> void
-Aibou.Rendering.Anime.HeadShape.Shaded.get -> double[]![]!
-Aibou.Rendering.Anime.HeadShape.Scale.get -> float
-Aibou.Rendering.Anime.HeadShape.Shaded.init -> void
-Aibou.Rendering.Anime.HeadShape.Scale.init -> void
-Aibou.Rendering.Anime.HeadShape.Sections.get -> double[]![]!
-Aibou.Rendering.Anime.HeadShape.EarRadii.get -> System.Numerics.Vector2
-Aibou.Rendering.Anime.HeadShape.Rim.get -> float
-Aibou.Rendering.Anime.HeadShape.Profile.get -> double[]![]!
-Aibou.Rendering.Anime.HeadShape.Sections.init -> void
-Aibou.Rendering.Anime.HeadShape.EarCenter.get -> System.Numerics.Vector3
-Aibou.Rendering.Anime.HeadShape.Rim.init -> void
-Aibou.Rendering.Anime.HeadShape.EarRadii.init -> void
-Aibou.Rendering.Anime.HeadShape
-Aibou.Rendering.Anime.HeadShape.Lift.get -> float
-Aibou.Rendering.Anime.HeadShape.Profile.init -> void
-Aibou.Rendering.Anime.HeadShape.EarCenter.init -> void
-Aibou.Rendering.Anime.HeadShape.EarAtlas.get -> System.Numerics.Vector2
-Aibou.Rendering.Anime.HeadShape.Skin.get -> System.Numerics.Vector3
-Aibou.Rendering.Anime.HeadShape.Lift.init -> void
-Aibou.Rendering.Anime.HeadShape.EarAtlas.init -> void
-Aibou.Rendering.Anime.HeadShape.Skin.init -> void
-Aibou.Rendering.Anime.HeadShape.Blush.get -> System.Numerics.Vector3
-Aibou.Rendering.Anime.HeadShape.Blush.init -> void
-Aibou.Rendering.Anime.HeadShape.CheekRange.get -> System.Numerics.Vector2
-Aibou.Rendering.Anime.HeadShape.CheekRange.init -> void
-Aibou.Rendering.Anime.HeadShape.FringeCenter.get -> System.Numerics.Vector2
-Aibou.Rendering.Anime.HeadShape.Pivot.get -> System.Numerics.Vector3
-Aibou.Rendering.Anime.HeadShape.Pivot.init -> void
-Aibou.Rendering.Anime.HeadShape.FringeCenter.init -> void
-Aibou.Rendering.Anime.HeadShape.JawBlend.get -> System.Numerics.Vector2
-Aibou.Rendering.Anime.HeadShape.JawBlend.init -> void
-Aibou.Rendering.Anime.HairStyle
-Aibou.Rendering.Anime.FaceDrawing.LowerLashes.init -> void
-Aibou.Rendering.Anime.FaceDrawing.Atlas(int width = 1024) -> Aibou.Content.Assets.AibouTexture!
-Aibou.Rendering.Anime.FaceDrawing.LowerLashes.get -> (System.Numerics.Vector2 Start, System.Numerics.Vector2 End, float Width)[]!
 static Aibou.Rendering.Anime.AnimeSurface.Lookup(Aibou.Shaders.SurfaceValues s) -> Aibou.Shaders.Float3
-Aibou.Rendering.Anime.HeadShape.Build(Aibou.Modeling.PartCache! cache, Aibou.Rendering.Anime.FaceDrawing! drawing) -> Aibou.Content.Assets.AibouMesh!
-Aibou.Rendering.Anime.HeadShape.ShadeFringe(Aibou.Content.Assets.AibouMesh! face, Aibou.Content.Assets.AibouMesh! hair) -> void
-Aibou.Rendering.Anime.HairStyle.Build(Aibou.Modeling.PartCache! cache) -> Aibou.Content.Assets.AibouMesh!
 Aibou.Rendering.Anime.AnimeActor
 Aibou.Rendering.Anime.AnimeCharacter
 Aibou.Rendering.Anime.AnimeCharacter.SkinShade.get -> System.Numerics.Vector3
@@ -151,61 +36,8 @@ Aibou.Rendering.Anime.AnimeActor.Instance.get -> uint
 Aibou.Rendering.Anime.AnimeActor.Deformation.get -> Aibou.Core.Deformation.DeformationHandle
 Aibou.Rendering.Anime.AnimeActor.Dispose() -> void
 Aibou.Rendering.Anime.AnimeActor.Update(System.Numerics.Vector3 direction, System.Numerics.Quaternion rotation, float blink = 0, float smile = 0) -> void
-static Aibou.Rendering.Anime.AnimeCharacter.Build(string! name, Aibou.Content.Assets.AibouMesh! body, Aibou.Content.Assets.AibouMesh! head, Aibou.Content.Assets.AibouMesh! hair, Aibou.Rendering.Anime.HeadShape! shape, Aibou.Rendering.Anime.HairStyle! style, Aibou.Rendering.Anime.FaceDrawing! drawing, System.Numerics.Vector3 spine, System.Numerics.Vector3 neck, System.Numerics.Vector3 skinShade, System.Numerics.Vector3 clothShade, int atlasWidth = 1280) -> Aibou.Rendering.Anime.AnimeCharacter!
 static Aibou.Rendering.Anime.AnimeCharacter.Pose(System.Numerics.Vector3 direction, float blink, float smile) -> System.Numerics.Vector4
 static Aibou.Rendering.Anime.AnimeCharacter.Weights(float side) -> System.Numerics.Vector4
 Aibou.Rendering.Anime.AnimeCharacter.AnimeCharacter(Aibou.Content.Assets.AibouMesh! Mesh, Aibou.Content.Assets.AibouSkeleton! Skeleton, Aibou.Content.Assets.AibouTexture! Atlas, System.Numerics.Vector4 Landmarks, System.Numerics.Vector3 SkinShade, System.Numerics.Vector3 ClothShade) -> void
 static Aibou.Rendering.Anime.AnimeCharacter.ProfileWeight(float side) -> float
-Aibou.Rendering.Anime.HairCurtain.Tips.get -> double[]!
-Aibou.Rendering.Anime.HairCurtain.Highlights.get -> float[]![]!
-Aibou.Rendering.Anime.HairLocks.Inner.get -> double[]![]!
-Aibou.Rendering.Anime.HairCurtain.Tips.init -> void
-Aibou.Rendering.Anime.HairCurtain.Highlights.init -> void
-Aibou.Rendering.Anime.HairLocks.Inner.init -> void
-Aibou.Rendering.Anime.HairLocks
-Aibou.Rendering.Anime.HairCurtain
-Aibou.Rendering.Anime.HairLocks.Outer.get -> double[]![]!
-Aibou.Rendering.Anime.HairLocks.Outer.init -> void
-Aibou.Rendering.Anime.HairLocks.Profile.get -> double[]![]!
-Aibou.Rendering.Anime.HairLocks.Profile.init -> void
-Aibou.Rendering.Anime.HairFringe
-Aibou.Rendering.Anime.HairFringe.Right.get -> double[]![]![]!
-Aibou.Rendering.Anime.HairFringe.Left.get -> double[]![]![]!
-Aibou.Rendering.Anime.HairFringe.Comb.get -> double[]![]!
-Aibou.Rendering.Anime.HairFringe.Right.init -> void
-Aibou.Rendering.Anime.HairFringe.Left.init -> void
-Aibou.Rendering.Anime.HairFringe.Comb.init -> void
-Aibou.Rendering.Anime.HairFringe.Falloff.get -> double[]![]!
-Aibou.Rendering.Anime.HairFringe.Falloff.init -> void
-Aibou.Rendering.Anime.HairLocks.Highlights.get -> float[]![]!
-Aibou.Rendering.Anime.HairLocks.Torso.get -> double[]![]?
-Aibou.Rendering.Anime.HairLocks.Torso.init -> void
-Aibou.Rendering.Anime.HairLocks.Highlights.init -> void
-Aibou.Rendering.Anime.HairFringe.Setback.get -> double[]![]!
-Aibou.Rendering.Anime.HairCurtain.Taper.get -> double[]![]!
-Aibou.Rendering.Anime.HairCurtain.Taper.init -> void
-Aibou.Rendering.Anime.HairFringe.Outward.get -> double[]![]!
-Aibou.Rendering.Anime.HairFringe.Setback.init -> void
-Aibou.Rendering.Anime.HairFringe.Highlights.get -> float[]![]!
-Aibou.Rendering.Anime.HairFringe.Outward.init -> void
-Aibou.Rendering.Anime.HairFringe.Highlights.init -> void
-Aibou.Rendering.Anime.HairFringe.Underside.get -> double[]![]?
-Aibou.Rendering.Anime.HairFringe.Underside.init -> void
-Aibou.Rendering.Anime.HairCurtain.Drape.get -> double[]![]!
-Aibou.Rendering.Anime.HairCurtain.Drape.init -> void
-Aibou.Rendering.Anime.HairCurtain.Widest.get -> double[]![]!
-Aibou.Rendering.Anime.HairCurtain.Widest.init -> void
-Aibou.Rendering.Anime.HairStyle.HairStyle(System.Numerics.Vector3 mid, System.Numerics.Vector3 navy, System.Numerics.Vector3 ink, System.Numerics.Vector3 lining, System.Numerics.Vector3 drawing, double[]![]! toSide, double[]![]! toFront, double[]![]! toBack, double[]![]! line, float[]![]! crown, Aibou.Rendering.Anime.HairFringe? fringe = null, Aibou.Rendering.Anime.HairLocks? locks = null, Aibou.Rendering.Anime.HairCurtain? curtain = null) -> void
-Aibou.Rendering.Anime.HairCurtain.HairCurtain(double[]![]! Drape, double[]![]! Taper, double[]![]! Widest, double[]! Tips, float[]![]! Highlights) -> void
 static Aibou.Rendering.Anime.AnimeSurface.Displace(Aibou.Shaders.Float3 restPosition, Aibou.Shaders.Float3 position, Aibou.Shaders.Float3 normal, Aibou.Shaders.Float2 texCoord, float time, Aibou.Shaders.Float4 custom0, Aibou.Shaders.Float4 custom1, Aibou.Shaders.Float4 custom2, Aibou.Shaders.Float4 custom3) -> Aibou.Shaders.Float3
-Aibou.Rendering.Anime.HairLocks.ProfileFlare.get -> float
-Aibou.Rendering.Anime.HairLocks.ProfileFlare.init -> void
-Aibou.Rendering.Anime.HairFringe.ProfileDrop.get -> System.Numerics.Vector3
-Aibou.Rendering.Anime.HairFringe.ProfileDrop.init -> void
-Aibou.Rendering.Anime.HeadShape.Cheek.get -> double[]![]!
-Aibou.Rendering.Anime.HeadShape.Forehead.get -> System.Numerics.Vector2
-Aibou.Rendering.Anime.HeadShape.HeadShape(double[]![]! Sections, double[]![]! Profile, double[]![]! Shaded, System.Numerics.Vector3 Pivot, float Scale, float Lift, System.Numerics.Vector3 EarCenter, System.Numerics.Vector2 EarRadii, float Rim, System.Numerics.Vector2 EarAtlas, System.Numerics.Vector3 Skin, System.Numerics.Vector3 Blush, double[]![]! Cheek, System.Numerics.Vector2 Forehead, System.Numerics.Vector2 CheekRange, System.Numerics.Vector2 JawBlend, System.Numerics.Vector2 FringeCenter) -> void
-Aibou.Rendering.Anime.HeadShape.Cheek.init -> void
-Aibou.Rendering.Anime.HeadShape.Forehead.init -> void
-Aibou.Rendering.Anime.HairFringe.HairFringe(double[]![]![]! Left, double[]![]![]! Right, double[]![]! Comb, double[]![]! Setback, double[]![]! Falloff, double[]![]! Outward, float[]![]! Highlights, System.Numerics.Vector3 ProfileDrop, double[]![]? Underside = null) -> void
-Aibou.Rendering.Anime.HairLocks.HairLocks(double[]![]! Inner, double[]![]! Outer, double[]![]! Profile, float[]![]! Highlights, float ProfileFlare, double[]![]? Torso = null) -> void

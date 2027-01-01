@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Aibou.Modeling.HardSurface\Aibou.Modeling.HardSurface.csproj" />
+    <ProjectReference Include="..\..\graphics\Aibou.Rendering.Anime\Aibou.Rendering.Anime.csproj" />
+  </ItemGroup>
+</Project>

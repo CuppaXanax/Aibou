@@ -4,6 +4,7 @@ using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Modeling;
+using Aibou.Modeling.HardSurface;
 using Aibou.Modeling.Studio;
 using Aibou.Rendering;
 using Aibou.Rendering.Anime;
@@ -16,6 +17,24 @@ namespace Aibou.UnitTests;
 
 public sealed class CharacterModelingTests
 {
+    [Fact]
+    public void ConcaveStock_MirroredCapsKeepWindingAndSharpSideNormals()
+    {
+        var mesh = Tooling.Transform(Tooling.Extrude(
+            [new(0, 0), new(2, 0), new(2, 2), new(1, 1), new(0, 2)], 1), Matrix4x4.CreateScale(-1, 2, 1));
+        float area = 0;
+        for (int i = 0; i < mesh.Indices.Length; i += 3)
+        {
+            var a = mesh.Vertices[mesh.Indices[i]];
+            var b = mesh.Vertices[mesh.Indices[i + 1]];
+            var c = mesh.Vertices[mesh.Indices[i + 2]];
+            Vector3 cross = Vector3.Cross(b.Position - a.Position, c.Position - a.Position);
+            Assert.True(Vector3.Dot(Vector3.Normalize(cross), a.Normal) > .999f);
+            area += Math.Max(0, cross.Z / 2);
+        }
+        Assert.Equal(6f, area, 5);
+    }
+
     [Fact]
     public void Actor_TurnUsesHeadSpaceAndUpdatesOneExistingPose()
     {

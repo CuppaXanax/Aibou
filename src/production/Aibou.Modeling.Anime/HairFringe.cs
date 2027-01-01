@@ -1,6 +1,8 @@
 using System.Numerics;
 
-namespace Aibou.Rendering.Anime;
+using Aibou.Rendering.Anime;
+
+namespace Aibou.Modeling.Anime;
 
 /// <summary>Paired edge splines in drawing pixels, ink starts, profile offsets and pale patches.
 /// An optional underside gives the depth span of the centre part by height, all in millimetres.</summary>

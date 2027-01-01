@@ -1,6 +1,7 @@
 using System.Numerics;
 using Aibou.Content.Assets;
 using Aibou.Modeling;
+using Aibou.Modeling.Anime;
 using Aibou.Rendering.Anime;
 using static Aibou.Modeling.Forms;
 

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
+using Aibou.Modeling.Anime;
 using Aibou.Rendering.Anime;
 using Aibou.Shaders;
 

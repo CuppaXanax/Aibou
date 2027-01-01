@@ -84,6 +84,8 @@
     <Project Path="src/production/Aibou.Cinematics/Aibou.Cinematics.csproj" />
     <Project Path="src/production/Aibou.Cinematics.Movie/Aibou.Cinematics.Movie.csproj" />
     <Project Path="src/production/Aibou.Modeling/Aibou.Modeling.csproj" />
+    <Project Path="src/production/Aibou.Modeling.Anime/Aibou.Modeling.Anime.csproj" />
+    <Project Path="src/production/Aibou.Modeling.HardSurface/Aibou.Modeling.HardSurface.csproj" />
     <Project Path="src/production/Aibou.Modeling.Studio/Aibou.Modeling.Studio.csproj" />
     <Project Path="src/production/Aibou.Cinematics.Vector.Movie/Aibou.Cinematics.Vector.Movie.csproj" />
     <Project Path="src/production/Aibou.Compositing/Aibou.Compositing.csproj" />

@@ -1,4 +1,5 @@
 // Measurements adapted from Anime Pilot models/hair.ts (MIT).
+using Aibou.Modeling.Anime;
 using Aibou.Rendering.Anime;
 
 namespace Pilot;

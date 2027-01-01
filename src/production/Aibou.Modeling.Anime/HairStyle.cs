@@ -3,9 +3,11 @@ using System.Numerics;
 using Aibou.Content.Assets;
 using Aibou.Modeling;
 using static Aibou.Modeling.Forms;
-using static Aibou.Rendering.Anime.HeadShape;
+using static Aibou.Modeling.Anime.HeadShape;
 
-namespace Aibou.Rendering.Anime;
+using Aibou.Rendering.Anime;
+
+namespace Aibou.Modeling.Anime;
 
 /// <summary>Cap radii, measured ribbon edges, optional back sheets and painted patches for one hairstyle.
 /// Heights and depths in section tables are millimetres. Drawing scale is metres/pixel, baseline metres, baseline row.</summary>

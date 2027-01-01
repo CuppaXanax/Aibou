@@ -1,4 +1,5 @@
 using Aibou.Modeling.Studio;
+using Aibou.Modeling.Anime;
 using Aibou.Rendering.Anime;
 using Aibou.RHI.D3D12;
 using Pilot;
@@ -13,7 +14,7 @@ studio.Run(args, (parts, preview) =>
     var body = parts.Build("body", Body.Build, "Body", "Torso");
     var head = parts.Build("head", cache => shape.Build(cache, Features.Drawing), "Skull", "Features");
     var hair = parts.Build("hair", style.Build, "Locks", "Torso");
-    return AnimeCharacter.Build("Pilot", body, head, hair, shape, style, Features.Drawing,
+    return CharacterBuilder.Build("Pilot", body, head, hair, shape, style, Features.Drawing,
         new(0, 1.22f, .01f), new(0, 1.374f, -.024f), new(.89f, .69f, .65f), new(.64f, .62f, .78f),
         preview ? 640 : 1280);
 }, (builder, size) =>

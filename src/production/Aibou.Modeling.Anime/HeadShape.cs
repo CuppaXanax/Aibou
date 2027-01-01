@@ -4,7 +4,9 @@ using Aibou.Content.Assets;
 using Aibou.Modeling;
 using static Aibou.Modeling.Forms;
 
-namespace Aibou.Rendering.Anime;
+using Aibou.Rendering.Anime;
+
+namespace Aibou.Modeling.Anime;
 
 /// <summary>Measured skull sections, profile, underside, ears and cheek limits in the face drawing's rest space.</summary>
 public sealed record HeadShape(double[][] Sections, double[][] Profile, double[][] Shaded,

@@ -1,0 +1,21 @@
+Aibou.Modeling.HardSurface.Tooling
+static Aibou.Modeling.HardSurface.Tooling.Batch(System.Func<Aibou.Content.Assets.AibouMesh!>![]! jobs, int workers = -1) -> Aibou.Content.Assets.AibouMesh![]!
+static Aibou.Modeling.HardSurface.Tooling.Bevel(System.Numerics.Vector2[]! profile, float depth, float width) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Modeling.HardSurface.Tooling.Block(System.Numerics.Vector3 center, System.Numerics.Vector3 half, double radius = 0) -> Aibou.Modeling.Field!
+static Aibou.Modeling.HardSurface.Tooling.Box(System.Numerics.Vector3 size, float edge = 0) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Modeling.HardSurface.Tooling.Chamfer(System.Numerics.Vector2[]! profile, float radius) -> System.Numerics.Vector2[]!
+static Aibou.Modeling.HardSurface.Tooling.Circle(float radius, int sides = 32) -> System.Numerics.Vector2[]!
+static Aibou.Modeling.HardSurface.Tooling.Cut(Aibou.Modeling.Field! stock, Aibou.Modeling.Field! cutter, double blend = 0) -> Aibou.Modeling.Field!
+static Aibou.Modeling.HardSurface.Tooling.Cylinder(float radius, float depth, int sides = 32) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Modeling.HardSurface.Tooling.Extrude(System.Numerics.Vector2[]! profile, float depth) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Modeling.HardSurface.Tooling.Fillet(System.Numerics.Vector2[]! profile, float radius, int steps = 4) -> System.Numerics.Vector2[]!
+static Aibou.Modeling.HardSurface.Tooling.Hull(System.Collections.Generic.IEnumerable<System.Numerics.Vector2>! points) -> System.Numerics.Vector2[]!
+static Aibou.Modeling.HardSurface.Tooling.Intersect(Aibou.Modeling.Field! a, Aibou.Modeling.Field! b, double blend = 0) -> Aibou.Modeling.Field!
+static Aibou.Modeling.HardSurface.Tooling.Loft((System.Numerics.Vector2[]! Points, float Z)[]! sections, bool smoothSides = false) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Modeling.HardSurface.Tooling.Offset(System.Numerics.Vector2[]! profile, float distance) -> System.Numerics.Vector2[]!
+static Aibou.Modeling.HardSurface.Tooling.Rectangle(float width, float height) -> System.Numerics.Vector2[]!
+static Aibou.Modeling.HardSurface.Tooling.Revolve(System.Numerics.Vector2[]! profile, int sides = 32) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Modeling.HardSurface.Tooling.Shell(Aibou.Modeling.Field! stock, double thickness) -> Aibou.Modeling.Field!
+static Aibou.Modeling.HardSurface.Tooling.Sweep(System.Numerics.Vector2[]! profile, System.Numerics.Vector3[]! path, int steps, System.Numerics.Vector3 up) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Modeling.HardSurface.Tooling.Torus(float radius, float wire, int sides = 32, int segments = 10) -> Aibou.Content.Assets.AibouMesh!
+static Aibou.Modeling.HardSurface.Tooling.Transform(Aibou.Content.Assets.AibouMesh! source, System.Numerics.Matrix4x4 matrix) -> Aibou.Content.Assets.AibouMesh!
