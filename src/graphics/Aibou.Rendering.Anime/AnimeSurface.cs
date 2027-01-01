@@ -162,15 +162,15 @@ public static partial class AnimeSurface
             // Hair UVs: x follows the comb, y is signed distance from the highlight in band widths.
             float u = s.TexCoord.x;
             float comb = u > 5f && u < 15f ? s.RestPosition.x * 10f : u;
-            float ridge = .19f * Sin(comb * 31f) + .11f * Sin(comb * 127f) + .07f * Sin(comb * 251f);
+            float ridge = .12f * Sin(comb * 31f) + .07f * Sin(comb * 127f) + .04f * Sin(comb * 251f);
             float band = Abs(s.TexCoord.y + ridge + .45f * v.y);
-            float pale = 1f - Smoothstep(.83f, 1f, band + .23f * Sin(comb * 71f));
-            paint *= 1f + pale * 1.15f;
+            float pale = 1f - Smoothstep(.95f, 1.04f, band + .12f * Sin(comb * 71f));
+            paint *= 1f + pale * .99f;
             if (u > 5f && u < 45f)
             {
                 float edge = Abs(Frac(u) - .5f);
-                float stroke = Smoothstep(.454f, .488f, edge) * Smoothstep(.55f, .63f, open);
-                paint *= 1f - .63f * stroke;
+                float stroke = Smoothstep(.465f, .482f, edge) * Smoothstep(.55f, .61f, open);
+                paint *= 1f - .78f * stroke;
             }
             contact = clothShade * .84f;
             shade = Lerp(clothShade, new Float3(1f), .6f);

@@ -1,5 +1,3 @@
-using Aibou.Rendering.Anime;
-
 namespace Aibou.Modeling.Anime;
 
 /// <summary>Lid and mouth weights, signed profile amount, gaze slant and rear visibility fade.</summary>

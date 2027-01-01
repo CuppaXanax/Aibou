@@ -17,6 +17,7 @@ public sealed class GpuStudio : IDisposable
     private readonly IAibouHost host;
     private readonly RenderScene scene;
     private readonly AnimeActor actor;
+    private readonly AnimeCharacter model;
     private readonly int samples;
     private IRHIDevice Device => host.Services.GetRequiredService<IRHIDevice>();
 
@@ -25,6 +26,7 @@ public sealed class GpuStudio : IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(samples);
         this.samples = samples;
+        model = character;
         size = checked(size * (uint)samples);
         var builder = AibouHostBuilder.Create();
         configure(builder, size);
@@ -32,8 +34,8 @@ public sealed class GpuStudio : IDisposable
         {
             o.Width = o.Height = size;
             o.EnableSky = o.EnableBloom = o.EnableProbeGi = false;
-            o.EnableTaa = true;
-            o.EnableFxaa = o.EnableFxaaAfterTaa = true;
+            o.EnableTaa = o.EnableFxaa = o.EnableFxaaAfterTaa = true;
+            o.TaaHistoryWeight = .78f;
             o.TaaSharpening = 0;
             o.ClearColor = new(.565f, .584f, .631f);
         });
@@ -50,9 +52,19 @@ public sealed class GpuStudio : IDisposable
         scene.VignetteStrength = 0;
     }
 
-    private void Frame(StudioView view, float yaw, float blink, float smile, Vector3 color, Vector3 direction)
+    private void Frame(StudioView view, float yaw, float blink, float smile, Vector3 color, Vector3 direction,
+        AnimePose? motion = null, float phase = 0)
     {
-        actor.Update(view.Direction, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw), blink, smile);
+        var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
+        if (motion is AnimePose pose)
+        {
+            actor.Animate(view.Direction, rotation, pose, phase, 1f / 60,
+                new(.52f * MathF.Sin(MathF.Tau * phase), 0, pose == AnimePose.Walk ? -5 : -.3f), blink, smile);
+        }
+        else
+        {
+            actor.Update(view.Direction, rotation, blink, smile);
+        }
         float fov = view.Fov * MathF.PI / 180;
         float distance = view.Height * .5f / MathF.Tan(.5f * fov);
         scene.Camera.Target = Vector3.Cross(Vector3.UnitY, view.Direction) * view.CenterX + Vector3.UnitY * view.CenterY;
@@ -80,11 +92,11 @@ public sealed class GpuStudio : IDisposable
         return new((int)resolved.Width, resolved.RgbaPixels.ToArray());
     }
 
-    /// <summary>Accumulates a jitter cycle after a camera cut.</summary>
+    /// <summary>Resolve a motion-free still after a camera cut.</summary>
     public Photo Shoot(StudioView view, float blink = 0, float smile = 0)
     {
         scene.ResetMotionHistory();
-        for (int i = 0; i < 16; i++)
+        for (int i = 0; i < 12; i++)
         {
             Frame(view, 0, blink, smile, Vector3.One, new(.3f, -.8f, -.55f));
         }
@@ -95,6 +107,7 @@ public sealed class GpuStudio : IDisposable
     public void Live(StudioView view, string output)
     {
         const int Frames = 120;
+        bool walk = view.Name.StartsWith("walk", StringComparison.Ordinal);
         IRHIDevice device = Device;
         double cpu = 0;
         double fence = 0;
@@ -107,12 +120,19 @@ public sealed class GpuStudio : IDisposable
             float t = frame / (Frames - 1f);
             float phase = MathF.Tau * t;
             float blink = Math.Clamp(2 - Math.Abs(t - .5f) * 22, 0, 1);
-            Frame(view with { Degrees = 55 * MathF.Sin(phase) }, -.44f * MathF.Sin(phase + .45f),
-                blink, t, Vector3.Lerp(new(1, .94f, .89f), new(.72f, .86f, 1), t),
-                new(MathF.Cos(phase), -.55f, -.6f));
-            if (i >= Frames && frame is 0 or 30 or 60 or 90 or 119)
+            if (walk)
             {
-                Capture().Save(Path.Combine(output, $"live{frame:D3}.png"));
+                Frame(view, -.12f, blink, .13f, Vector3.One, new(.3f, -.8f, -.55f), AnimePose.Walk, i / 60f);
+            }
+            else
+            {
+                Frame(view with { Degrees = 55 * MathF.Sin(phase) }, -.44f * MathF.Sin(phase + .45f),
+                    blink, t, Vector3.Lerp(new(1, .94f, .89f), new(.72f, .86f, 1), t),
+                    new(MathF.Cos(phase), -.55f, -.6f), AnimePose.Idle, t);
+            }
+            if (i >= Frames && (walk ? frame is 0 or 8 or 15 or 23 or 30 or 38 or 45 or 53 : frame is 0 or 30 or 60 or 90 or 119))
+            {
+                Capture().Save(Path.Combine(output, $"{view.Name}{frame:D3}.png"));
             }
             if (i < 0 || i >= Frames)
             {
@@ -131,7 +151,23 @@ public sealed class GpuStudio : IDisposable
         {
             throw new InvalidOperationException("No skinning palette submitted.");
         }
-        Console.WriteLine($"{Frames} frames, {bones} palette slots; CPU tick {cpu / Frames:F2} ms (fence {fence / Frames:F2} ms), GPU {gpu / measured:F2} ms ({measured} timestamps)");
+        scene.TryGetInstance(actor.Instance, out RenderInstance instance);
+        int lod = instance.LastSelectedLod;
+        Console.WriteLine($"{view.Name}: LOD {lod}, {model.Mesh.Lods[lod].IndexCount / 3} tris, {Frames} frames, {bones} palette slots; CPU tick {cpu / Frames:F2} ms (fence {fence / Frames:F2} ms), GPU {gpu / measured:F2} ms ({measured} timestamps)");
+    }
+
+    /// <summary>Capture a short fit study after allowing secondary chains to settle.</summary>
+    public void Poses(StudioView view, string output)
+    {
+        foreach (AnimePose pose in new[] { AnimePose.Idle, AnimePose.Wave, AnimePose.Reach, AnimePose.Spread })
+        {
+            scene.ResetMotionHistory();
+            for (int i = 0; i < 36; i++)
+            {
+                Frame(view, -.18f, 0, .35f, Vector3.One, new(.3f, -.8f, -.55f), pose, i / 120f);
+            }
+            Capture().Save(Path.Combine(output, $"{pose}.png"));
+        }
     }
 
     /// <summary>Drains the device before removing the actor and stopping the host.</summary>

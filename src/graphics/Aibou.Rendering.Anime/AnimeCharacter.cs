@@ -1,4 +1,5 @@
 using System.Numerics;
+using Aibou.Animation.Spring;
 using Aibou.Content.Assets;
 
 namespace Aibou.Rendering.Anime;
@@ -7,6 +8,9 @@ namespace Aibou.Rendering.Anime;
 public sealed record AnimeCharacter(AibouMesh Mesh, AibouSkeleton Skeleton, AibouTexture Atlas,
     Vector4 Landmarks, Vector3 SkinShade, Vector3 ClothShade)
 {
+    /// <summary>Optional secondary segments, in parent-first order.</summary>
+    public SpringBoneJointConfig[] Springs { get; init; } = [];
+
     private static float Smooth(float a, float b, float x)
     {
         float t = Math.Clamp((x - a) / (b - a), 0, 1);
@@ -34,4 +38,7 @@ public sealed record AnimeCharacter(AibouMesh Mesh, AibouSkeleton Skeleton, Aibo
 
     /// <summary>The drawn nose becomes a modeled silhouette near profile.</summary>
     public static float ProfileWeight(float side) => Smooth(.61f, .88f, Math.Abs(side));
+
+    /// <summary>Early turn correction, fading before the profile poses take over.</summary>
+    public static float QuarterWeight(float side) => Smooth(0, .074f, Math.Abs(side)) * Smooth(.48f, .08f, Math.Abs(side));
 }

@@ -38,6 +38,9 @@ static Aibou.Modeling.Studio.Photo.ConvertSheet(string! source, string! destinat
 static Aibou.Modeling.Studio.Photo.Crop(string! path, int width, double x, double y, double span, bool mirror = false) -> Aibou.Modeling.Studio.Photo!
 static Aibou.Modeling.Studio.StudioView.Orbit(string! prefix, System.Collections.Generic.IEnumerable<int>! angles, float center, float height) -> System.Collections.Generic.IEnumerable<Aibou.Modeling.Studio.StudioView>!
 Aibou.Modeling.Studio.GpuStudio
+Aibou.Modeling.Studio.GpuStudio.Poses(Aibou.Modeling.Studio.StudioView view, string! output) -> void
+Aibou.Modeling.Studio.PortraitStudio.Details.get -> Aibou.Modeling.Studio.StudioView[]!
+Aibou.Modeling.Studio.PortraitStudio.Details.init -> void
 Aibou.Modeling.Studio.DrawingSheet.BaselineY.get -> double
 Aibou.Modeling.Studio.DrawingSheet.BaselineY.init -> void
 Aibou.Modeling.Studio.DrawingSheet
@@ -63,6 +66,8 @@ Aibou.Modeling.Studio.PortraitStudio.Sheet.init -> void
 Aibou.Modeling.Studio.DrawingSheet.Baseline.get -> double
 Aibou.Modeling.Studio.DrawingSheet.Baseline.init -> void
 Aibou.Modeling.Studio.StudioParts
+Aibou.Modeling.Studio.StudioParts.Levels.get -> bool
+Aibou.Modeling.Studio.StudioParts.Levels.init -> void
 Aibou.Modeling.Studio.DrawingSheet.Nearest(float yaw) -> float
 Aibou.Modeling.Studio.StudioParts.Build(string! name, System.Func<Aibou.Modeling.PartCache!, Aibou.Content.Assets.AibouMesh!>! build, params string![]! sources) -> Aibou.Content.Assets.AibouMesh!
 Aibou.Modeling.Studio.DrawingSheet.Compare(Aibou.Modeling.Studio.StudioView view, Aibou.Modeling.Studio.Photo! shot, string! source, string! path) -> string!

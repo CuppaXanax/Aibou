@@ -19,6 +19,8 @@ static Aibou.Rendering.Anime.AnimeSurface.Wgsl.get -> string!
 static Aibou.Rendering.Anime.AnimeSurface.Lookup(Aibou.Shaders.SurfaceValues s) -> Aibou.Shaders.Float3
 Aibou.Rendering.Anime.AnimeActor
 Aibou.Rendering.Anime.AnimeCharacter
+Aibou.Rendering.Anime.AnimeCharacter.Springs.get -> Aibou.Animation.Spring.SpringBoneJointConfig[]!
+Aibou.Rendering.Anime.AnimeCharacter.Springs.init -> void
 Aibou.Rendering.Anime.AnimeCharacter.SkinShade.get -> System.Numerics.Vector3
 Aibou.Rendering.Anime.AnimeCharacter.Landmarks.get -> System.Numerics.Vector4
 Aibou.Rendering.Anime.AnimeCharacter.Skeleton.get -> Aibou.Content.Assets.AibouSkeleton!
@@ -41,3 +43,16 @@ static Aibou.Rendering.Anime.AnimeCharacter.Weights(float side) -> System.Numeri
 Aibou.Rendering.Anime.AnimeCharacter.AnimeCharacter(Aibou.Content.Assets.AibouMesh! Mesh, Aibou.Content.Assets.AibouSkeleton! Skeleton, Aibou.Content.Assets.AibouTexture! Atlas, System.Numerics.Vector4 Landmarks, System.Numerics.Vector3 SkinShade, System.Numerics.Vector3 ClothShade) -> void
 static Aibou.Rendering.Anime.AnimeCharacter.ProfileWeight(float side) -> float
 static Aibou.Rendering.Anime.AnimeSurface.Displace(Aibou.Shaders.Float3 restPosition, Aibou.Shaders.Float3 position, Aibou.Shaders.Float3 normal, Aibou.Shaders.Float2 texCoord, float time, Aibou.Shaders.Float4 custom0, Aibou.Shaders.Float4 custom1, Aibou.Shaders.Float4 custom2, Aibou.Shaders.Float4 custom3) -> Aibou.Shaders.Float3
+Aibou.Rendering.Anime.AnimeActor.Animate(System.Numerics.Vector3 direction, System.Numerics.Quaternion rotation, Aibou.Rendering.Anime.AnimePose pose, float phase, float seconds, System.Numerics.Vector3 wind = default(System.Numerics.Vector3), float blink = 0, float smile = 0) -> void
+Aibou.Rendering.Anime.AnimeMotion
+Aibou.Rendering.Anime.AnimeMotion.AnimeMotion(Aibou.Rendering.Anime.AnimeCharacter! character) -> void
+Aibou.Rendering.Anime.AnimeMotion.Pose.get -> Aibou.Animation.Blending.SkeletonPose!
+Aibou.Rendering.Anime.AnimeMotion.Reset() -> void
+Aibou.Rendering.Anime.AnimeMotion.Sample(Aibou.Rendering.Anime.AnimePose mode, float phase, System.Numerics.Quaternion head, float seconds, System.Numerics.Matrix4x4 world, System.Numerics.Vector3 wind) -> void
+Aibou.Rendering.Anime.AnimePose
+Aibou.Rendering.Anime.AnimePose.Idle = 0 -> Aibou.Rendering.Anime.AnimePose
+Aibou.Rendering.Anime.AnimePose.Reach = 3 -> Aibou.Rendering.Anime.AnimePose
+Aibou.Rendering.Anime.AnimePose.Spread = 4 -> Aibou.Rendering.Anime.AnimePose
+Aibou.Rendering.Anime.AnimePose.Walk = 1 -> Aibou.Rendering.Anime.AnimePose
+Aibou.Rendering.Anime.AnimePose.Wave = 2 -> Aibou.Rendering.Anime.AnimePose
+static Aibou.Rendering.Anime.AnimeCharacter.QuarterWeight(float side) -> float

@@ -3,8 +3,6 @@ using System.Numerics;
 using Aibou.Content.Assets;
 using Aibou.Shaders;
 
-using Aibou.Rendering.Anime;
-
 namespace Aibou.Modeling.Anime;
 
 /// <summary>Front-plane artwork in drawing units. Eye contours are relative to the eye; brow, mouth and nose are absolute.</summary>

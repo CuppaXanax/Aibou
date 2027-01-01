@@ -1,10 +1,8 @@
 // Anime Pilot models/head.ts and src/player/toon.ts (MIT). Model metres; features use the original drawing's mm.
 using System.Numerics;
 using Aibou.Content.Assets;
-using Aibou.Modeling;
-using static Aibou.Modeling.Forms;
-
 using Aibou.Rendering.Anime;
+using static Aibou.Modeling.Forms;
 
 namespace Aibou.Modeling.Anime;
 
@@ -75,8 +73,8 @@ public sealed record HeadShape(double[][] Sections, double[][] Profile, double[]
         float frontDepth = (float)Math.Max(Profile.Max(q => q[1]), Sections.Max(q => q[2])) + .015f;
         Vector3 pad = new(EarCenter.X + EarRadii.X + .012f, EarRadii.Y + .01f, EarRadii.X + .015f);
         Vector3 earOrigin = EarCenter with { X = 0 };
-        AibouMesh face = Solids.Carve(Bare, new(-radius, (float)Sections[0][0] - .01f, back), new(radius, (float)Sections[^1][0] + .01f, frontDepth), cache.Cell(.0023));
-        AibouMesh ears = Solids.Carve(Ear, earOrigin - pad, earOrigin + pad, cache.Cell(.0013));
+        AibouMesh face = Solids.Carve(Bare, new(-radius, (float)Sections[0][0] - .01f, back), new(radius, (float)Sections[^1][0] + .01f, frontDepth), cache.Cell(.00255));
+        AibouMesh ears = Solids.Carve(Ear, earOrigin - pad, earOrigin + pad, cache.Cell(.00145));
         foreach (AibouMesh part in new[] { face, ears })
         {
             foreach (ref AibouVertex vertex in part.Vertices.AsSpan())

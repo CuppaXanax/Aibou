@@ -18,7 +18,7 @@ public sealed record PortraitStudio(string Name, Vector2 Face, Vector2 Bust, Vec
         var busts = StudioView.Orbit("bust", [0, 90, 180, 30, 45], Bust.X, Bust.Y);
         var turns = StudioView.Orbit("turn", Enumerable.Range(0, 31).Select(i => i * 5), Turn.X, Turn.Y);
         StudioView[] full = [new("front", 0, Full.X, Full.Y), new("side", 90, Full.X, Full.Y),
-            new("back", 180, Full.X, Full.Y), new("right", -90, Full.X, Full.Y)];
+            new("back", 180, Full.X, Full.Y), new("right", -90, Full.X, Full.Y), new("quarter", 30, Full.X, Full.Y)];
         return selection switch
         {
             "face" => faces, "bust" => busts, "turn" => turns, "full" => full,
@@ -26,6 +26,9 @@ public sealed record PortraitStudio(string Name, Vector2 Face, Vector2 Bust, Vec
             _ => [faces.Concat(busts).Concat(turns).Concat(full).Single(v => v.Name == selection)]
         };
     }
+
+    /// <summary>Character-specific detail cameras for close inspection.</summary>
+    public StudioView[] Details { get; init; } = [];
 
     /// <summary>Builds once, then captures selected views or a live test orbit.</summary>
     public void Run(string[] args, Func<StudioParts, bool, AnimeCharacter> build, Action<AibouHostBuilder, uint> configure)
@@ -40,8 +43,11 @@ public sealed record PortraitStudio(string Name, Vector2 Face, Vector2 Bust, Vec
         string output = Path.GetFullPath(Option("--out") ?? Path.Combine("artifacts", Name));
         Directory.CreateDirectory(output);
         PartCache cache = new(Path.Combine(output, "cache"), preview);
-        AnimeCharacter character = build(new(cache, build.Method.Module.Assembly, Option("--rebuild")), preview);
-        Console.WriteLine($"{cache.Built} built, {cache.Reused} reused; {character.Mesh.Indices.Length / 3} triangles; {clock.Elapsed.TotalSeconds:F2}s");
+        AnimeCharacter character = build(new(cache, build.Method.Module.Assembly, Option("--rebuild"))
+        {
+            Levels = args.Contains("--lod") || Option("--view") == "walk"
+        }, preview);
+        Console.WriteLine($"{cache.Built} built, {cache.Reused} reused; {string.Join(", ", character.Mesh.Lods.Select(l => l.IndexCount / 3))} triangles; {clock.Elapsed.TotalSeconds:F2}s");
         int size = int.Parse(Option("--size") ?? (preview ? "512" : "1000"), CultureInfo.InvariantCulture);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size);
         PhotoStudio studio = new() { Size = size, SamplesPerAxis = preview ? 1 : 2, OutlinePixels = Math.Max(1.65f, size / 430f) };
@@ -53,20 +59,31 @@ public sealed record PortraitStudio(string Name, Vector2 Face, Vector2 Bust, Vec
         string selection = Option("--view") ?? "face0";
         float blink = float.Parse(Option("--blink") ?? "0", CultureInfo.InvariantCulture);
         float smile = float.Parse(Option("--smile") ?? "0", CultureInfo.InvariantCulture);
-        int samples = args.Contains("--supersample") && selection != "live" ? 2 : 1;
-        using GpuStudio? gpu = args.Contains("--gpu") || selection == "live" ? new((uint)size, character, configure, samples) : null;
+        int samples = args.Contains("--supersample") && selection is not ("live" or "walk") ? 2 : 1;
+        using GpuStudio? gpu = args.Contains("--gpu") || selection is "live" or "walk" or "poses"
+            ? new((uint)size, character, configure, samples) : null;
         if (selection == "live")
         {
             gpu!.Live(new("live", 0, Turn.X, Turn.Y), output);
         }
+        else if (selection == "walk")
+        {
+            gpu!.Live(new("walk", 36, Full.X, Full.Y * 1.07f), output);
+            gpu.Live(new("walkFar", 36, Full.X, Full.Y * size / 48), output);
+        }
+        else if (selection == "poses")
+        {
+            gpu!.Poses(new("poses", 22, Full.X, Full.Y), output);
+        }
         else
         {
-            foreach (StudioView view in Views(selection))
+            var details = selection == "details" ? Details : Details.Where(v => v.Name == selection).ToArray();
+            foreach (StudioView view in details.Length != 0 ? details : Views(selection))
             {
                 Photo shot = gpu?.Shoot(view, blink, smile) ?? Proof(studio, view, character, blink, smile);
                 string path = Path.Combine(output, view.Name);
                 shot.Save(path + ".png");
-                string comparison = sheet is not null && view.Height <= Bust.Y ? Sheet.Compare(view, shot, sheet, path + "-compare.png") : "";
+                string comparison = sheet is not null && details.Length == 0 && view.Height <= Bust.Y ? Sheet.Compare(view, shot, sheet, path + "-compare.png") : "";
                 Console.WriteLine($"{view.Name}: {view.Height * 1000 / size:F3} mm/px{comparison}");
             }
         }
@@ -88,6 +105,10 @@ public sealed record PortraitStudio(string Name, Vector2 Face, Vector2 Bust, Vec
                 vertices[i].Position += source.MorphTargets[j].PositionDeltas[i] * weights[j];
             }
             vertices[i].Position += source.MorphTargets[4].PositionDeltas[i] * profile;
+            if (source.MorphTargets.Length > 5)
+            {
+                vertices[i].Position += source.MorphTargets[5].PositionDeltas[i] * AnimeCharacter.QuarterWeight(pose.X);
+            }
             Vector3 rest = source.Vertices[i].Position;
             Vector3 p = vertices[i].Position;
             Vector2 uv = vertices[i].TexCoord;
@@ -114,6 +135,6 @@ public sealed record PortraitStudio(string Name, Vector2 Face, Vector2 Bust, Vec
             light.AmbientIrradiance = default;
             return AnimeSurface.Light(AnimeSurface.Paint(surface, drawn), light);
         }
-        return studio.Shoot(view, [Forms.Mesh(view.Name, vertices, source.Indices)], Shade);
+        return studio.Shoot(view, [Forms.Mesh(view.Name, vertices, source.Indices[..(int)source.Lods[0].IndexCount])], Shade);
     }
 }

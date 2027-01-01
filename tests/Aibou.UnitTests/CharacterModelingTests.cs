@@ -1,9 +1,11 @@
 using System.Numerics;
 using Aibou.Animation;
+using Aibou.Animation.Humanoid;
 using Aibou.Content;
 using Aibou.Content.Assets;
 using Aibou.Core.Hosting;
 using Aibou.Modeling;
+using Aibou.Modeling.Anime;
 using Aibou.Modeling.HardSurface;
 using Aibou.Modeling.Studio;
 using Aibou.Rendering;
@@ -17,6 +19,80 @@ namespace Aibou.UnitTests;
 
 public sealed class CharacterModelingTests
 {
+    [Fact]
+    public void DressForm_MapsCanonicalBonesAndWalkDrivesAlternatingLegsAndSecondaryMotion()
+    {
+        DressForm form = new(new(0, 1, 0), new(0, 1.1f, 0), new(0, 1.2f, 0), new(0, 1.3f, 0), new(0, 1.45f, 0),
+            new(.16f, 1.4f, 0), new(.22f, 1.15f, 0), new(.24f, .92f, 0), new(.1f, .97f, 0),
+            new(.08f, .52f, 0), new(.07f, .11f, 0), new(.07f, .03f, .11f), [], [], [], [], []);
+        Rig rig = form.Skeleton(new(0, 1.53f, 0));
+        AibouSkeleton skeleton = rig.Skeleton("fit", rig["Head"]);
+        var map = HumanoidAvatarMap.BuildFromSkeleton(skeleton);
+        Assert.All(Enum.GetValues<HumanoidBone>(), bone => Assert.Equal(rig[bone.ToString()], map.GetJointIndex(bone)));
+        int cloth = rig["CoatSwing"];
+        AnimeMotion motion = new(new(new(), skeleton, new(), default, default, default)
+        {
+            Springs = [new() { JointIndex = cloth, BoneLength = .46f, Stiffness = 160, Drag = .2f }]
+        });
+        void Sample(float phase) => motion.Sample(AnimePose.Walk, phase, Quaternion.Identity, 1f / 60,
+            Matrix4x4.Identity, new(3, 0, 0));
+        for (int tick = 0; tick < 12; tick++)
+        {
+            Sample(0);
+        }
+        Quaternion left = motion.Pose.LocalRotations[rig["LeftUpperLeg"]];
+        Assert.NotEqual(left, motion.Pose.LocalRotations[rig["RightUpperLeg"]]);
+        Assert.NotEqual(Quaternion.Identity, motion.Pose.LocalRotations[cloth]);
+        Sample(.5f);
+        Assert.Equal(left, motion.Pose.LocalRotations[rig["RightUpperLeg"]]);
+    }
+
+    [Fact]
+    public void JoiningCachedLevels_RebasesEachIndexAndMeshletOnce()
+    {
+        var sheet = Forms.Grid(11, 10, (u, v) => new((float)u, (float)v, 0));
+        var part = GeometryPreprocessor.BuildLodsAndMeshlets("panel", sheet.Vertices, sheet.Indices);
+        string directory = Path.Combine(AppContext.BaseDirectory, $"lod-cache-{Guid.NewGuid():N}");
+        try
+        {
+            PartCache cache = new(directory);
+            cache.Part("panel", "v1", () => part);
+            var cached = cache.Part("panel", "v1", () => throw new InvalidOperationException());
+            var both = Forms.Join("pair", part, cached);
+            Assert.Equal(part.Lods.Length, both.Lods.Length);
+            for (int i = 0; i < part.Lods.Length; i++)
+            {
+                var a = part.Lods[i];
+                var b = both.Lods[i];
+                Assert.Equal(2 * a.IndexCount, b.IndexCount);
+                Assert.Equal(b.IndexOffset + a.IndexCount, b.Meshlets[a.Meshlets.Length].TriangleOffset);
+                Assert.Equal(part.Indices[a.IndexOffset] + (uint)part.Vertices.Length, both.Indices[b.IndexOffset + a.IndexCount]);
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Lathe_PolesDoNotEmitCollapsedFacesOrInvertTheBase()
+    {
+        var cone = Tooling.Revolve([Vector2.Zero, Vector2.UnitX, Vector2.UnitY]);
+        for (int i = 0; i < cone.Indices.Length; i += 3)
+        {
+            var a = cone.Vertices[cone.Indices[i]];
+            var b = cone.Vertices[cone.Indices[i + 1]];
+            var c = cone.Vertices[cone.Indices[i + 2]];
+            var area = Vector3.Cross(b.Position - a.Position, c.Position - a.Position);
+            Assert.True(Vector3.Dot(area, a.Normal) > 0);
+            if (a.Position.Y == 0 && b.Position.Y == 0 && c.Position.Y == 0)
+            {
+                Assert.True(area.Y < 0);
+            }
+        }
+    }
+
     [Fact]
     public void ConcaveStock_MirroredCapsKeepWindingAndSharpSideNormals()
     {

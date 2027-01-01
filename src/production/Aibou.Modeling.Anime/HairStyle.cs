@@ -1,11 +1,9 @@
 // Adapted from Anime Pilot models/hair.ts and src/player/paint/hair.ts (MIT).
 using System.Numerics;
 using Aibou.Content.Assets;
-using Aibou.Modeling;
+using Aibou.Rendering.Anime;
 using static Aibou.Modeling.Forms;
 using static Aibou.Modeling.Anime.HeadShape;
-
-using Aibou.Rendering.Anime;
 
 namespace Aibou.Modeling.Anime;
 
@@ -15,6 +13,9 @@ public sealed class HairStyle(Vector3 mid, Vector3 navy, Vector3 ink, Vector3 li
     double[][] toSide, double[][] toFront, double[][] toBack, double[][] line, float[][] crown,
     HairFringe? fringe = null, HairLocks? locks = null, HairCurtain? curtain = null)
 {
+    /// <summary>Additional lateral clearance per temple during shallow turns, in metres.</summary>
+    public float QuarterEase { get; init; }
+
     private readonly double[][] sideRadii = Polar(toSide, mid.Y);
     private readonly double[][] frontRadii = Polar(toFront, mid.Y);
     private readonly double[][] backRadii = Polar(toBack, mid.Y);
@@ -40,7 +41,7 @@ public sealed class HairStyle(Vector3 mid, Vector3 navy, Vector3 ink, Vector3 li
             float k = MathF.Pow(Math.Abs(t), 1.8f);
             float top = float.Lerp(row[3], t < 0 ? row[2] : row[4], k);
             float low = float.Lerp(row[6], t < 0 ? row[5] : row[7], k);
-            float horizontal = Math.Max(row[0] - x, x - row[1]) * (group == 2 ? 5 : 27);
+            float horizontal = Math.Max(row[0] - x, x - row[1]) * (group == 2 ? 4 : 19) - .32f;
             distance = Math.Min(distance, 1 + Math.Max(horizontal, Math.Max(y - top, low - y) / 9));
         }
         return Math.Max(0, distance);
@@ -98,7 +99,7 @@ public sealed class HairStyle(Vector3 mid, Vector3 navy, Vector3 ink, Vector3 li
             float u = vertex.TexCoord.X;
             float v = vertex.TexCoord.Y;
             float edge = Math.Min(u, 1 - u);
-            float strength = line * Smooth(start, start + .12f, v) * (1 - Smooth(.025f, .092f, edge));
+            float strength = line * Smooth(start, start + .09f, v) * (1 - Smooth(.034f, .067f, edge));
             Vector3 color = Vector3.Lerp(navy, ink, strength);
             if (group == 1)
             {
@@ -138,7 +139,7 @@ public sealed class HairStyle(Vector3 mid, Vector3 navy, Vector3 ink, Vector3 li
     public AibouMesh Build(PartCache cache)
     {
         List<AibouMesh> parts = [];
-        parts.Add(Strand(Grid(cache.Steps(144), cache.Steps(60), (u, v) =>
+        parts.Add(Strand(Grid(cache.Steps(124), cache.Steps(50), (u, v) =>
         {
             double a = (u * 2 - 1) * Math.PI;
             double f = Math.Max(.01, Table(line, Math.Abs(u * 2 - 1) * 180) * v) * Math.PI / 180;
@@ -177,13 +178,14 @@ public sealed class HairStyle(Vector3 mid, Vector3 navy, Vector3 ink, Vector3 li
         {
             Vector3[] left = [.. bangs.Right[i].Select(q => Vector3.Normalize(Spot(q) - mid))];
             Vector3[] right = [.. bangs.Left[i + 1].Select(q => Vector3.Normalize(Spot(q) - mid))];
-            parts.Add(Strand(Ribbon(left, right, cache.Steps(24), cache.Steps(60), (point, u, v) =>
+            parts.Add(Strand(Ribbon(left, right, cache.Steps(22), cache.Steps(52), (point, u, v) =>
             {
                 Vector3 d = Vector3.Normalize(point);
                 float lift = (i % 2 == 0 ? -.0003f : .0008f) * Smooth(.62f, .77f, (float)v);
                 float arch = .002f * MathF.Sin((float)u * MathF.PI) * Smooth(.25f, .68f, (float)v);
                 Vector3 p = mid + d * (Reach(d) + lift + arch);
-                p.X += .0011f * ((float)u * 2 - 1) * (1 - Smooth(.69f, .86f, (float)v));
+                float gap = Smooth(.65f, .84f, (float)v) * Smooth(1, .963f, (float)v);
+                p.X += ((float)u * 2 - 1) * (.0009f * Smooth(.86f, .68f, (float)v) - .00115f * gap);
                 return p;
             }, flip: true), 1, .95f, (float)bangs.Comb[i][0]));
         }
@@ -195,7 +197,7 @@ public sealed class HairStyle(Vector3 mid, Vector3 navy, Vector3 ink, Vector3 li
         Vector3[] outer = [.. pair.Outer.Select(Spot)];
         for (int side = -1; side <= 1; side += 2)
         {
-            parts.Add(Strand(Ribbon(inner, outer, cache.Steps(30), cache.Steps(90), (p, u, v) =>
+            parts.Add(Strand(Ribbon(inner, outer, cache.Steps(24), cache.Steps(70), (p, u, v) =>
             {
                 Vector3 d = Vector3.Normalize(p - mid);
                 float root = Smooth(mid.Y - .018f, mid.Y + .024f, p.Y);
@@ -226,7 +228,7 @@ public sealed class HairStyle(Vector3 mid, Vector3 navy, Vector3 ink, Vector3 li
         {
             Vector3 Curtain(double u, double v)
             {
-                double taper = Smooth(.75f, 1, (float)v);
+                double taper = Smooth(.84f, 1, (float)v);
                 double q = (i + double.Lerp(u, .5, taper) - tips.Length * .5) / (tips.Length * .5);
                 double h = double.Lerp(drape[^1][0], tips[i], v);
                 double a = Table(drape, h, 4) * Math.PI / 180;
@@ -242,12 +244,12 @@ public sealed class HairStyle(Vector3 mid, Vector3 navy, Vector3 ink, Vector3 li
                     : wide - (wide - back) * Math.Cos(angle);
                 float blend = Smooth((float)drape[^1][0] - 95, (float)drape[^1][0], (float)h);
                 Vector3 p = new Vector3((float)(w * Math.Sin(angle)), (float)h, (float)z) * .001f;
-                p.X *= 1 - .09f * blend;
+                p.X *= (1 - .09f * blend) * (1 - .92f * Smooth(.78f, 1, (float)v));
                 p.Z *= 1 - .08f * blend;
                 return p;
             }
-            parts.Add(Strand(Grid(cache.Steps(20), cache.Steps(70), Curtain), 3, .83f));
-            parts.Add(Strand(Grid(cache.Steps(16), cache.Steps(64), (u, v) =>
+            parts.Add(Strand(Grid(cache.Steps(14), cache.Steps(54), Curtain), 3, .83f));
+            parts.Add(Strand(Grid(cache.Steps(10), cache.Steps(46), (u, v) =>
             {
                 Vector3 p = Curtain(u, v);
                 return new(p.X * .95f, p.Y, p.Z + .004f);

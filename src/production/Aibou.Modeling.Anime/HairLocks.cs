@@ -1,5 +1,3 @@
-using Aibou.Rendering.Anime;
-
 namespace Aibou.Modeling.Anime;
 
 /// <summary>Mirrored temple ribbons, with optional clearance from torso sections in metres.</summary>

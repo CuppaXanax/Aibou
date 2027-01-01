@@ -1,5 +1,3 @@
-using Aibou.Rendering.Anime;
-
 namespace Aibou.Modeling.Anime;
 
 /// <summary>Packed sRGB colours for the eye and ink layers.</summary>

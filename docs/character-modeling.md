@@ -1,4 +1,4 @@
-# Procedural character proofs
+# Procedural characters
 
 From the repository root, using the pinned SDK:
 
@@ -10,6 +10,11 @@ For engine pictures on Windows 10+ with a D3D12 adapter, use:
 
 ```powershell
 dotnet run --project samples\Characters\Pilot -- --gpu --view face --out artifacts\pilot-proof --sheet $sheet
+dotnet run --project samples\Characters\Pilot --no-build -- --gpu --view full --supersample
+dotnet run --project samples\Characters\Pilot --no-build -- --gpu --view details --supersample
+dotnet run --project samples\Characters\Pilot --no-build -- --gpu --view full --parade --out artifacts\parade
+dotnet run --project samples\Characters\Pilot --no-build -- --view poses
+dotnet run --project samples\Characters\Pilot --no-build -- --view walk --size 900
 dotnet run --project samples\Characters\Pilot --no-build -- --view live --size 800 --out artifacts\pilot-motion
 ```
 
@@ -30,19 +35,30 @@ ignored `artifacts\`, never in source control. The output defaults to
   `face-45` etc. individually. `bust`, `full`, `turn` (0–150° every 5°)
   and `all` (except `turn`) are also available. `--size` sets square resolution.
 - `--preview` halves most tessellation and disables CPU supersampling. Normal
-  CPU shots supersample each axis twice. GPU stills use TAA over 16 frames;
+  CPU shots supersample each axis twice. GPU stills use TAA over 12 frames;
   `--supersample` also doubles each axis before resolving in linear light.
   `--blink` and `--smile` take 0–1.
+- `full` covers `front`, `side`, `back`, `right` and `quarter` (30°).
+  `details` covers `hands`, `gear`, `boots` and `chest`. `--parade` adds
+  shoulder pads, a cravat and a belted sabre with scabbard. Choose a separate
+  output directory to retain both outfits.
+- `poses` renders idle, wave, reach and spread. `walk` runs two in-place
+  walking studies, first at near full height then approximately 46 pixels
+  tall. Both use the same device and skinned actor. Each reports the LOD
+  selected by the renderer, base triangles (not pass totals) and timing as
+  below; eight captures come from the replay. These views require D3D12.
 - `--view live` runs a moving camera, animated head, lid closure, smile and
   changing directional light. After 24 warmup frames, it times 120 native-size
   frames and replays that motion for five `liveNNN.png` captures. CPU tick
   includes animation, command submission and fence wait (also printed
   separately); GPU cost comes from the device's delayed timestamp queries.
   No capture or file writes are in the measured loop.
-- `--rebuild head`, `--rebuild hair` or `--rebuild body` forces one part.
+- `--rebuild head`, `hair`, `body`, `coat`, `boots`, `gear` or `parade` forces one part.
   Normally the sample hashes embedded C# inputs; edit a table and rerun.
-  Cache entries are local vertex/index streams, not cooked assets. The
-  modeling and anime assembly revisions and preview mode participate in each key.
+  `--lod` (implicit for `walk`) builds and caches the engine's four LODs
+  and meshlets per part. Ordinary stills skip simplification. The local cache
+  uses the engine mesh codec, not registered content handles. Authoring library
+  revisions and preview mode participate in each key.
 - A comparison PNG contains the aligned crop, photograph, then a 50% overlay.
   Compare the silhouette width at eye level (positive means too wide) and
   mean absolute RGB difference. The sheet only supplies front, approximately
@@ -73,7 +89,7 @@ ignored `artifacts\`, never in source control. The output defaults to
    `HairLocks` and `HairCurtain`. Omit parts that do not fit the design.
    Each highlight patch has two horizontal limits, then three upper and
    three lower heights in mm. `FaceDrawing` owns the face palette, paths,
-   eyelash strokes and eye dimensions. `AnimeCharacter.Build` joins parts,
+   eyelash strokes and eye dimensions. `CharacterBuilder.Build` joins parts,
    creates the skeleton, bakes the morph deltas and paints two atlas layers.
 5. `Aibou.Modeling.Studio.PhotoStudio` is an opaque CPU rasterizer, not a GPU
    capture. It calls the same C# `Paint` and `Light` functions used to generate
@@ -86,6 +102,37 @@ ignored `artifacts\`, never in source control. The output defaults to
    to sheet columns. Embed the source tables as resources and name each
    part's dependencies in `StudioParts.Build` as in the Pilot project.
 
+## Fitting clothes and equipment
+
+`Aibou.Modeling.Anime` owns head, hair, face art and body construction.
+`DressForm` uses metres, positive X for the character's left, and a relaxed
+arms-down bind pose. Torso rows are `(height, radiusX, radiusZ, centreZ)`;
+paired sections are `(height, centreX, radiusX, frontZ, backZ)`. Finger
+paths are wrist-relative, ordered from knuckle to tip. Use the same
+`form.Skeleton(shape.Pivot)` hierarchy for every `Wardrobe` part.
+
+`Halter`, `Breeches`, `Gloves`, `Sleeves`, `Coat`, `Boots`, `Belt` and
+`Holster` layer measured sections on that rig. `ShoulderPads`, `Cravat`
+and `Sabre` mount at the upper arms, torso and hips. `Finish` collects one
+cacheable part. See `Body.cs`, `Uniform.cs` and `PilotModel.cs` for the
+measured inputs, colour choices and assembly. `PilotModel.Build()` is
+the parameterless, file- and device-independent path including LODs. Its
+`AnimeCharacter` contains a mesh, skeleton, atlas, landmarks, shade colours
+and spring settings, not functions, host references or live asset handles.
+
+`Aibou.Modeling.HardSurface.Tooling` uses simple counterclockwise XY rings
+without a repeated endpoint. Use `Hull`, `Rectangle`, `Circle`, `Offset`,
+`Fillet` and `Chamfer` for stock profiles. Offsets are mitered and do not
+repair collapsed edges; corner rounds and bevels require convex stock with
+clearance. `Extrude`, `Loft` and `Bevel` cap along Z; `Sweep` follows a
+path with a transverse up vector, `Revolve` turns radius/height about Y,
+and both leave their ends open. `Box`, `Cylinder`, `Torus` and `Transform`
+provide fitted hardware. Compose `Block`, `Cut`, `Intersect`, `Shell` and
+`Solids.Union` as fields, then call `Solids.Carve`. These are sampled field
+booleans, not exact mesh booleans. For independent operations use `Batch`;
+both `Batch` and `Carve` default to all available processors and accept
+`workers:`. Pass thread-safe functions.
+
 ## Live use
 
 Add content, animation and Standard rendering to the host, then register the
@@ -96,10 +143,21 @@ renderer.Materials!.RegisterSurface(AnimeSurface.Surface, AnimeSurface.Module);
 using var actor = new AnimeActor(character, content, animation, renderer.Scene);
 // Before each host tick, in character space:
 actor.Update(directionToCamera, headRotation, blink, smile);
+// Or drive the body and secondary chains as well:
+actor.Animate(directionToCamera, headRotation, AnimePose.Walk, phaseInCycles,
+    deltaSeconds, worldWind, blink, smile);
 ```
 
 The actor retains its mesh, material, skeleton and atlas until disposal.
-Each update changes the head joint, five morph weights and two instance
+`Aibou.Rendering.Anime` has no dependency on the modeling projects.
+The runtime consumes the compiled assets. `AnimeMotion` resolves the
+22 standard roles with `HumanoidAvatarMap` and runs `SpringBoneSolver`
+on the animated pose. The sample adds 30 finger joints and two spring
+segments with their tips. Motion is in place, without ground IK or cloth
+collision. The optional study poses assume the relaxed bind orientation.
+`Update` restores rest body transforms when leaving `Animate`.
+
+Each portrait update changes the head joint, six morph weights and two instance
 rows. The mesh factory and outline pass both apply morphs, then the bounded
 `[VertexModifier]` lock-arc correction, then skinning. Profile relief replaces
 a view-dependent nose outline mask; the chin's vertex alpha stays fixed.
@@ -110,7 +168,5 @@ approximates intermediate expressions; it does not redraw individual curves
 or simulate independently tracked pupils. The lighting uses a broad head
 plane for key response and a restrained shadow contribution on drawn features.
 
-The sample demonstrates portrait construction, not a finished outfit,
-full-body animation rig or locomotion controller. Its body is a blockout.
 Source: [Anime Pilot](https://github.com/andrewtdiz/anime-pilot), Andrew
 DiZenzo, MIT; see [third-party notices](../THIRD-PARTY-NOTICES.md).

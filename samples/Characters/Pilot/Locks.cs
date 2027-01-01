@@ -1,6 +1,5 @@
 // Measurements adapted from Anime Pilot models/hair.ts (MIT).
 using Aibou.Modeling.Anime;
-using Aibou.Rendering.Anime;
 
 namespace Pilot;
 
@@ -278,10 +277,11 @@ internal static class Locks
     public static HairStyle Style => new(
         new(0, 1.565f, 0), new(.0385f, .049f, .118f), new(.005f, .006f, .016f), new(.05f, .123f, .47f),
         new(.000801f, 1.442f, 580), ToSide, ToFront, ToBack,
-        [[0, 38], [40, 46], [52, 70], [62, 90], [72, 106], [84, 106], [93, 105], [106, 104], [124, 124], [180, 134]],
+        [[0, 38], [40, 46], [52, 70], [62, 90], [72, 106], [84, 103], [93, 94], [103, 95], [110, 104], [124, 124], [180, 134]],
         Crown,
         new(Left, Right, Comb, Setback, Falloff, Outward, Brow, new(.0032f, .011f, .027f),
             [[1537, 93, 93], [1539, 89, 107], [1542, 89, 112], [1554, 88, 118], [1575, 91, 120], [1594, 96, 119]]),
         new(LockIn, LockOut, LockSide, Sides, 34, Torso.Sections),
-        new(Drape, Sleek, Widest, [1094, 1078, 1062, 1046, 1030, 1046, 1062, 1078, 1094], Curtain));
+        new(Drape, Sleek, Widest, [1094, 1078, 1062, 1046, 1030, 1046, 1062, 1078, 1094], Curtain))
+    { QuarterEase = .0055f };
 }

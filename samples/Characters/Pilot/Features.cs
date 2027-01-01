@@ -1,7 +1,6 @@
 // Measured front-plane curves in millimetres, adapted from Anime Pilot src/player/face.ts (MIT).
-using Aibou.Modeling.Anime;
-using Aibou.Rendering.Anime;
 using System.Numerics;
+using Aibou.Modeling.Anime;
 
 namespace Pilot;
 
