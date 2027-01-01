@@ -1084,6 +1084,7 @@ public static class ContentCooker
             var packageFiles = new Dictionary<string, PakContentPackage>(StringComparer.Ordinal);
             var assetFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var groupFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+            var reusedFiles = new HashSet<string>(StringComparer.Ordinal);
             foreach (PackageGroup group in groups)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -1126,9 +1127,17 @@ public static class ContentCooker
                     File.Move(stagedPak, finalStagedPak, overwrite: true);
                 }
 
+                // Web bundles are named by their contents, so one that is already there never needs compressing again.
                 if (target == "web")
                 {
-                    await WritePrecompressedVariantsAsync(finalStagedPak, cancellationToken).ConfigureAwait(false);
+                    if (PackageFilesMatch(packageDirectory, [new PakContentPackage(fileName, hash)], target))
+                    {
+                        reusedFiles.Add(fileName);
+                    }
+                    else
+                    {
+                        await WritePrecompressedVariantsAsync(finalStagedPak, cancellationToken).ConfigureAwait(false);
+                    }
                 }
 
                 packageFiles[fileName] = new PakContentPackage(fileName, hash);
@@ -1179,6 +1188,11 @@ public static class ContentCooker
             Directory.CreateDirectory(packageDirectory);
             foreach (PakContentPackage package in manifestPackages)
             {
+                if (reusedFiles.Contains(package.FileName))
+                {
+                    continue;
+                }
+
                 string stagedPath = Path.Combine(stagingDirectory, package.FileName.Replace('/', Path.DirectorySeparatorChar));
                 string destination = Path.Combine(packageDirectory, package.FileName.Replace('/', Path.DirectorySeparatorChar));
                 string? destinationDirectory = Path.GetDirectoryName(destination);
@@ -1320,23 +1334,25 @@ public static class ContentCooker
         return normalized;
     }
 
-    private static async Task WritePrecompressedVariantsAsync(string pakPath, CancellationToken cancellationToken)
+    private static Task WritePrecompressedVariantsAsync(string pakPath, CancellationToken cancellationToken)
     {
-        string brotliPath = pakPath + ".br";
-        string gzipPath = pakPath + ".gz";
-        await using (FileStream input = File.OpenRead(pakPath))
-        await using (FileStream output = new(brotliPath, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true))
-        await using (var compressor = new BrotliStream(output, CompressionLevel.SmallestSize, leaveOpen: true))
-        {
-            await input.CopyToAsync(compressor, cancellationToken).ConfigureAwait(false);
-        }
+        // The 16 MB window finds textures repeated across a bundle. It makes large bundles smaller than
+        // CompressionLevel.SmallestSize does, which keeps a 4 MB window and is dozens of times slower.
+        // 24 is the largest window browsers accept.
+        var brotli = new BrotliCompressionOptions { Quality = 6, WindowLog2 = 24 };
+        return Task.WhenAll(
+            CompressAsync(".br", output => new BrotliStream(output, brotli, leaveOpen: true)),
+            CompressAsync(".gz", static output => new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true)));
 
-        await using (FileStream input = File.OpenRead(pakPath))
-        await using (FileStream output = new(gzipPath, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true))
-        await using (var compressor = new GZipStream(output, CompressionLevel.SmallestSize, leaveOpen: true))
-        {
-            await input.CopyToAsync(compressor, cancellationToken).ConfigureAwait(false);
-        }
+        Task CompressAsync(string extension, Func<Stream, Stream> createCompressor) => Task.Run(
+            async () =>
+            {
+                await using FileStream input = File.OpenRead(pakPath);
+                await using FileStream output = new(pakPath + extension, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, useAsync: true);
+                await using Stream compressor = createCompressor(output);
+                await input.CopyToAsync(compressor, 1024 * 1024, cancellationToken).ConfigureAwait(false);
+            },
+            cancellationToken);
     }
 
     private static bool PackageFilesMatch(string packageDirectory, IReadOnlyCollection<PakContentPackage> packages, string target)

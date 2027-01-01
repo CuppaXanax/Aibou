@@ -9,6 +9,10 @@
     <AibouGraphicsBackends Condition="'$(AibouGraphicsBackends)' == '' and '$(AibouCookTarget)' == 'linux'">Vulkan</AibouGraphicsBackends>
     <AibouGraphicsBackends Condition="'$(AibouGraphicsBackends)' == '' and '$(AibouCookTarget)' == 'windows'">D3D12</AibouGraphicsBackends>
     <AibouCookOutput Condition="'$(AibouCookOutput)' == ''">$(BaseIntermediateOutputPath)aibou\cook\$(AibouCookTarget)\$(AibouCookConfiguration)</AibouCookOutput>
+    <!-- Only the host is packaged, so libraries neither cook content nor compile differently while it is published.
+         The WebAssembly SDK publishes again in a nested build that clears _IsPublishing. Without _WasmIsPublishing that
+         build would compile the host as unpackaged and cook everything a second time. -->
+    <AibouPackagedProject Condition="'$(AibouPackagedProject)' == '' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe') and ('$(_IsPublishing)' == 'true' or '$(_WasmIsPublishing)' == 'true')">$(MSBuildProjectName)</AibouPackagedProject>
     <DefineConstants Condition="'$(AibouPackagedProject)' == '$(MSBuildProjectName)' and !$([System.String]::Copy('$(DefineConstants)').Contains('AIBOU_PACKAGED'))">$(DefineConstants);AIBOU_PACKAGED</DefineConstants>
     <SelfContained Condition="('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64' or '$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64') and '$(AibouSelfContained)' == 'true'">true</SelfContained>
     <PublishAot Condition="('$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64') and '$(AibouPublishAot)' == 'true'">true</PublishAot>
@@ -105,9 +109,11 @@
                       WriteOnlyWhenDifferent="true" />
   </Target>
 
+  <!-- .inputs lists every content file and hashes every assembly. Comparing the files here as well would cook again
+       whenever a build rewrites an identical assembly, which a web publish does twice. -->
   <Target Name="AibouCookContent"
           DependsOnTargets="AibouCompileForCook"
-          Inputs="$(AibouCookOutput)\.inputs;$(AibouCookOutput)\.shader-assemblies;@(_AibouShaderAssembly);@(AibouSourceContent)"
+          Inputs="$(AibouCookOutput)\.inputs;$(AibouCookOutput)\.shader-assemblies"
           Outputs="$(AibouCookOutput)\.cook.stamp"
           Condition="'$(DesignTimeBuild)' != 'true'">
     <PropertyGroup>

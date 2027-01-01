@@ -309,9 +309,14 @@ managed thread ID, so isolation headers alone cannot masquerade as threading.
 
 ## Shader coverage
 
-Publishing sets `AibouPackagedProject` to the game project name (the SDK does this
-when `IsPublishing` is true). This enables `AIBOU_PACKAGED` in that host only. Plain `dotnet run` and `dotnet publish` default
-to development compilers, regardless of files in the output directory.
+Publishing sets `AibouPackagedProject` to the name of the executable project being
+published, including in the nested build that a WebAssembly publish runs. This
+enables `AIBOU_PACKAGED` in that host only: the libraries it references neither
+cook content nor compile differently. Plain `dotnet run` defaults to development
+compilers, regardless of files in the output directory.
+
+Content cooks again only when a content file, a shader assembly or the cooker
+changes, and a web bundle is compressed again only when its contents change.
 
 The package contract is **a declared shader set**, not the variants observed on
 the smoke device. Every content cook discovers `.aiboumat` materials and emits an

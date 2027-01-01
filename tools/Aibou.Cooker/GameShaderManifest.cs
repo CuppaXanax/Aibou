@@ -18,6 +18,8 @@ internal sealed class GameShaderManifest
 
     public SortedDictionary<string, ShaderContract> Contracts { get; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, GeneratedShaderModule> Modules { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Changes with any contract or source read from the assemblies, and not with their other code.</summary>
     public string Identity { get; }
 
     internal bool TryResolveSurface(
@@ -48,13 +50,10 @@ internal sealed class GameShaderManifest
         var contractDescriptors = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var contractSources = new SortedDictionary<string, SortedDictionary<string, string>>(StringComparer.Ordinal);
         var declaredIds = new Dictionary<string, string>(StringComparer.Ordinal);
-        var assemblyFingerprints = new SortedSet<string>(StringComparer.Ordinal);
 
         foreach (string path in assemblies.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             using var file = File.OpenRead(path);
-            assemblyFingerprints.Add(Convert.ToHexString(SHA256.HashData(file)));
-            file.Position = 0;
             using var image = new PEReader(file);
             if (!image.HasMetadata)
             {
@@ -129,11 +128,6 @@ internal sealed class GameShaderManifest
         using var data = new MemoryStream();
         using (var writer = new BinaryWriter(data, Encoding.UTF8, leaveOpen: true))
         {
-            writer.Write(assemblyFingerprints.Count);
-            foreach (string fingerprint in assemblyFingerprints)
-            {
-                writer.Write(fingerprint);
-            }
             foreach ((string assetId, string descriptor) in contractDescriptors)
             {
                 writer.Write(assetId);
@@ -521,7 +515,7 @@ internal sealed class GameShaderManifest
         if (!_loadedAssemblies.TryGetValue(fullPath, out LoadedShaderAssembly? loaded))
         {
             var context = new ShaderAssemblyLoadContext(Path.GetDirectoryName(fullPath)!);
-            Assembly assembly = context.LoadFromAssemblyPath(fullPath);
+            Assembly assembly = context.LoadUnlocked(fullPath);
             loaded = new LoadedShaderAssembly(context, assembly);
             _loadedAssemblies.Add(fullPath, loaded);
         }
@@ -627,7 +621,18 @@ internal sealed class GameShaderManifest
             }
 
             string path = Path.Combine(directory, name + ".dll");
-            return File.Exists(path) ? LoadFromAssemblyPath(path) : null;
+            return File.Exists(path) ? LoadUnlocked(path) : null;
+        }
+
+        // Loading by path would keep the file locked, so a build could not replace it.
+        [UnconditionalSuppressMessage(
+            "Trimming",
+            "IL2026",
+            Justification = "Shader assemblies are produced untrimmed and loaded only by the content cooker.")]
+        public Assembly LoadUnlocked(string path)
+        {
+            using FileStream file = File.OpenRead(path);
+            return LoadFromStream(file);
         }
     }
 }

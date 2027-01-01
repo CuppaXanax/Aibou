@@ -977,6 +977,62 @@ public sealed class ContentCookerTests : IDisposable
     }
 
     [Fact]
+    public async Task WebPackagingCompressesOnlyBundlesWhoseContentsChanged()
+    {
+        Directory.CreateDirectory(Path.Combine(Source, "Levels"));
+        string level = Path.Combine(Source, "Levels", "one.aiboulvl.json");
+        File.WriteAllText(level, LevelLoader.SerializeJson(new LevelDocument { Name = "One" }));
+        File.WriteAllBytes(Path.Combine(Source, "shared.wav"), Wav16PcmDecoder.CreateSilentWav());
+        File.WriteAllBytes(
+            Path.Combine(Source, "world" + LevelStreamingManifest.ManifestExtension),
+            LevelStreamingManifest.SerializeJsonUtf8(new LevelStreamingManifest
+            {
+                Cells = [new LevelCellDescriptor { LevelUri = "Levels/one.aiboulvl" }]
+            }));
+        await ContentCooker.BuildAsync(Source, Output, "web", PackagingPipeline());
+        PakContentManifest first = PakContentManifest.Deserialize(File.ReadAllBytes(Path.Combine(Package, "manifest.json")));
+        string shared = first.Assets.Single(asset => asset.Path == "shared.wav").PackageFile;
+        string changed = first.Packages.Single(package => package.FileName != shared).FileName;
+        File.WriteAllText(Path.Combine(Package, shared + ".br"), "already compressed");
+
+        File.WriteAllText(level, LevelLoader.SerializeJson(new LevelDocument { Name = "One changed" }));
+        await ContentCooker.BuildAsync(Source, Output, "web", PackagingPipeline());
+
+        PakContentManifest second = PakContentManifest.Deserialize(File.ReadAllBytes(Path.Combine(Package, "manifest.json")));
+        Assert.Equal("already compressed", File.ReadAllText(Path.Combine(Package, shared + ".br")));
+        string replacement = second.Packages.Single(package => package.FileName != shared).FileName;
+        Assert.NotEqual(changed, replacement);
+        Assert.True(File.Exists(Path.Combine(Package, replacement + ".br")));
+        Assert.True(File.Exists(Path.Combine(Package, replacement + ".gz")));
+        Assert.False(File.Exists(Path.Combine(Package, changed)));
+    }
+
+    [Fact]
+    public void WgslSemanticShaderCompiler_ReportsTheFirstInvalidShaderAndDoesNotRememberIt()
+    {
+        string marker = Guid.NewGuid().ToString("N");
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            var compiler = new WgslSemanticShaderCompiler();
+            InvalidDataException error = Assert.Throws<InvalidDataException>(() =>
+            {
+                compiler.Compile(Request("Valid", "return vec4f(1.0);"));
+                compiler.Compile(Request("FirstInvalid", "return missing;"));
+                compiler.Compile(Request("SecondInvalid", "return alsoMissing;"));
+                compiler.CompleteValidation();
+            });
+            Assert.Contains("FirstInvalid", error.Message);
+        }
+
+        ShaderCompileRequest Request(string name, string body) => new(
+            name,
+            $"// {marker} {name}\n@fragment fn PS() -> @location(0) vec4f {{ {body} }}",
+            "PS",
+            ShaderStage.Pixel,
+            TargetProfile: "wgsl");
+    }
+
+    [Fact]
     public async Task StreamingManifestCookerTracksLevelDependenciesAndReportsMissingLevelLocation()
     {
         Directory.CreateDirectory(Path.Combine(Source, "levels"));
@@ -1725,7 +1781,7 @@ public sealed class ContentCookerTests : IDisposable
     }
 
     [Fact]
-    public void GameShaderManifest_FingerprintsReferencedLibraryBytesWithoutExecutingCode()
+    public void GameShaderManifest_IgnoresCodeThatDoesNotChangeItsShadersWithoutExecutingIt()
     {
         string assembly = Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll");
         string dependency = Path.Combine(_root, "ReferencedShaderLibrary.dll");
@@ -1745,8 +1801,8 @@ public sealed class ContentCookerTests : IDisposable
         GameShaderManifest changed = new([dependency]);
 
         Assert.Equal(timestamp, File.GetLastWriteTimeUtc(dependency));
-        Assert.NotEqual(original.Identity, changed.Identity);
-        Assert.NotEqual(originalToolIdentity, new ShaderArchiveCooker(null, shaderAssemblies: [dependency]).GetToolIdentity());
+        Assert.Equal(original.Identity, changed.Identity);
+        Assert.Equal(originalToolIdentity, new ShaderArchiveCooker(null, shaderAssemblies: [dependency]).GetToolIdentity());
         Assert.Null(AppContext.GetData("Aibou.Cooker.DiscoveryInlineLibrary.Executed"));
     }
 

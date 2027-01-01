@@ -233,6 +233,17 @@ internal sealed class ShaderArchiveCooker :
     };
     private static readonly byte[] DefaultSource = "{}"u8.ToArray();
 
+    // The cooker's own engine code decides which variants exist and how their source is written.
+    private static readonly Lazy<string> CookerIdentity = new(static () =>
+    {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (string path in Directory.EnumerateFiles(AppContext.BaseDirectory, "Aibou.*.dll").Order(StringComparer.Ordinal))
+        {
+            hash.AppendData(SHA256.HashData(File.ReadAllBytes(path)));
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    });
+
     private readonly string? _dxcPath;
     private readonly GameShaderManifest _gameShaders;
     private readonly string[]? _graphicsBackends;
@@ -562,6 +573,7 @@ internal sealed class ShaderArchiveCooker :
                 sources,
                 compiler,
                 archiveMetadata);
+            (compiler as WgslSemanticShaderCompiler)?.CompleteValidation();
             if (backendArchive.Length == 0)
             {
                 throw new InvalidDataException($"Cooking the required {format} shader archive produced no output.");
@@ -700,7 +712,7 @@ internal sealed class ShaderArchiveCooker :
             : string.Join(';', _graphicsBackends);
         string nagaIdentity = new WgslSemanticShaderCompiler(_nagaExecutable).GetToolIdentity();
         string uiFingerprint = string.Join(":", UiOverlayShaders.UiOverlay.Artifacts.Select(static a => a.Fingerprint));
-        string inputs = $"{backends}:{nagaIdentity}:{BuiltInShaders.DependencyFingerprint}:{uiFingerprint}:{_gameShaders.Identity}";
+        string inputs = $"{backends}:{nagaIdentity}:{BuiltInShaders.DependencyFingerprint}:{uiFingerprint}:{CookerIdentity.Value}:{_gameShaders.Identity}";
         if (_dxcPath is null || !File.Exists(_dxcPath))
         {
             return $"missing:{inputs}";

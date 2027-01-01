@@ -27,7 +27,6 @@
     <AibouRunAotCompilation Condition="'$(AibouRunAotCompilation)' == '' and '$(Configuration)' == 'Release'">true</AibouRunAotCompilation>
     <AibouContentRoot Condition="'$(AibouContentRoot)' == ''">$(MSBuildProjectDirectory)\Content</AibouContentRoot>
     <AibouCookConfiguration Condition="'$(AibouCookConfiguration)' == ''">$(Configuration)</AibouCookConfiguration>
-    <AibouPackagedProject Condition="'$(AibouPackagedProject)' == '' and '$(_IsPublishing)' == 'true'">$(MSBuildProjectName)</AibouPackagedProject>
   </PropertyGroup>
 
   <ItemGroup>
