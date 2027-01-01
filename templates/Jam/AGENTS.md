@@ -17,6 +17,8 @@ in plain language, keep edits focused, and never invent APIs or Unity workflows.
 
 ## Aibou patterns
 
+For a procedural character, follow [Drawing to playable character](characters.md).
+
 - This is an ordinary .NET game using `Aibou.GameApplication`, not a Unity
   project. Do not add `MonoBehaviour`, scenes, prefabs, `GameObject`, Unity
   packages, or Unity editor instructions.

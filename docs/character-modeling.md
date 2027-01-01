@@ -1,5 +1,55 @@
 # Procedural characters
 
+For a task sequence see the [Jam character guide](../templates/Jam/characters.md).
+
+## Compiled characters
+
+On Windows, `dotnet run --project samples\Characters\Pilot.Game` builds, cooks
+and opens the walking Pilot. Add `-- --smoke` to close after 120 ticks.
+Open `samples\Characters\Pilot.Game` as the VS Code workspace, or select
+`Pilot.Game` as the Visual Studio startup project in `Aibou.slnx`, then F5.
+
+`[CharacterModel("Pilot")]` marks a public static, non-generic, parameterless
+`AnimeCharacter` method on a public top-level non-generic type. Its identifier
+is the stable key: `Aibou.Generated.Characters.Pilot` is a `CharacterAsset`
+for `Models/Pilot.aibouchar`. Renaming the method does not change that URI.
+The SDK's Roslyn generator emits descriptors and typed references, never geometry.
+`AibouModelAssembly` outputs are compiler aliases, **not** deployment references.
+The host gets the typed API; code in a separate shared game project can take a
+`CharacterAsset` parameter. Use the same package version for host, authoring and
+SDK. The source checkout uses explicit generator project references instead.
+
+The desktop cooker reads assembly metadata via `--shader-assemblies` for both
+Windows and web. Only build trusted projects: a cache miss executes C# with
+the build user's permissions. Models use normal cooker slots (`--jobs` or
+`AibouCookJobs`, default processor count); carve and hard-surface batches share
+the same budget. User-created threads are not managed. Keep inputs deterministic
+and embed resources in the authoring assembly. The cache hashes the DLLs beside
+each builder including copy-local dependencies, plus normal target, configuration,
+format version and asset path. A game-only edit can invoke the cooker but reuses
+the model object. All models sharing a builder directory invalidate together;
+external files, environment variables and native dependencies outside it aren't
+tracked. Use separate output directories for independent characters.
+
+The versioned character record holds the binary mesh (LODs, meshlets, skin,
+morphs), skeleton, spring settings, RGBA8 atlas, landmarks and shade tints.
+Load with `CharacterAsset.LoadAsync` using `MultiPakContentProvider` on desktop
+or `WebBundleContentProvider` on web. Registration and motion are unchanged.
+
+`Glb` and `Vrm` on `CharacterModel` default to false. VRM additionally requires
+`Author` and an absolute `License` URL for `meta.otherLicenseUrl`, in addition to
+the standard VRM 1 license. The sample opts in. Outputs are local sidecars in
+`obj\aibou\cook\<target>\<configuration>\exports`, not game assets. Clear the
+cook directory to regenerate manually deleted exports. Both formats contain
+LOD zero, vertex colours, four skin weights, rest rig and morphs. VRM adds
+humanoid mappings, custom morph expressions and spring chains. Each simulated
+joint needs a child tip. These are not visual replicas: no anime shader,
+outlines, dynamic face atlas, blink/smile or procedural walk. The custom
+expressions are the authored geometry corrections, not facial presets.
+The engine can reimport both formats; this isn't third-party VRM certification.
+
+## Studio
+
 From the repository root, using the pinned SDK:
 
 ```powershell
