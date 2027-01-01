@@ -26,7 +26,8 @@ internal static class Body
             Add(Grid(cache.Steps(52), cache.Steps(32), (u, v) =>
             {
                 double y = double.Lerp(low, high, v);
-                return new((float)(Table(Torso.Sections, y) * Math.Sin(u * Math.Tau)), (float)y,
+                double collar = high > 1.4 ? Math.Pow(v, 8) * (.009 - .011 * Math.Cos(u * Math.Tau)) : 0;
+                return new((float)(Table(Torso.Sections, y) * Math.Sin(u * Math.Tau)), (float)(y + collar),
                     (float)(Table(Torso.Sections, y, 3) + Table(Torso.Sections, y, 2) * Math.Cos(u * Math.Tau)));
             }, wrap: true), color, kind);
         }
@@ -41,7 +42,12 @@ internal static class Body
                 (float)(-.052 - (.097 + .115 * (1 - v)) * Math.Cos(a)));
         }, flip: true), 0xe6e4ed);
         Add(Tube([new(0, 1.39f, -.017f), new(0, 1.51f, -.014f)], 12, 40, v => .038 + .007 * v), 0xf3c4b2, AnimeKind.Skin);
-        Add(Tube([new(0, 1.43f, -.017f), new(0, 1.436f, -.017f)], 2, 40, _ => .0455), 0x191c25);
+        Add(Grid(56, 3, (u, v) =>
+        {
+            double a = u * Math.Tau;
+            return new((float)(.0455 * Math.Sin(a)), (float)(1.439 + .006 * v - .011 * Math.Cos(a)),
+                (float)(-.017 + .046 * Math.Cos(a)));
+        }, wrap: true), 0x191c25);
         foreach (float s in new[] { -1f, 1f })
         {
             Add(Solids.Carve(Solids.Ellipsoid(new(.13f * s, 1.317f, -.018f), new(.047f, .048f, .056f)),

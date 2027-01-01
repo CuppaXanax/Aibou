@@ -6,7 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\production\Aibou.Modeling.Studio\Aibou.Modeling.Studio.csproj" />
     <ProjectReference Include="..\..\..\src\graphics\Aibou.Rendering.Anime\Aibou.Rendering.Anime.csproj" />
-    <ProjectReference Include="..\..\..\src\graphics\Aibou.Rendering\Aibou.Rendering.csproj" />
     <ProjectReference Include="..\..\..\src\graphics\Aibou.RHI.D3D12\Aibou.RHI.D3D12.csproj" />
     <EmbeddedResource Include="*.cs" />
   </ItemGroup>

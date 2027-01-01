@@ -1,4 +1,6 @@
 // Measurements adapted from Anime Pilot models/hair.ts (MIT).
+using Aibou.Rendering.Anime;
+
 namespace Pilot;
 
 internal static class Locks
@@ -32,30 +34,6 @@ internal static class Locks
         [.296f,.382f,1297,1290,1277,1240,1246,1259], [.051f,.244f,1261,1263,1279,1241,1252,1242],
         [0,.051f,1269,1257,1258,1242,1234,1244], [.617f,.865f,1290,1293,1314,1268,1281,1277]
     ];
-
-    public static float Highlight(int group, float x, float y)
-    {
-        if (group == 2)
-        {
-            x = 2 * x - 1;
-        }
-        else if (group != 1)
-        {
-            x = Math.Abs(x);
-        }
-        float[][] patches = group switch { 0 => Crown, 1 => Brow, 2 => Sides, 3 => Curtain, _ => [] };
-        float distance = 4;
-        foreach (float[] row in patches)
-        {
-            float t = 2 * Math.Clamp((x - row[0]) / (row[1] - row[0]), 0, 1) - 1;
-            float k = MathF.Pow(Math.Abs(t), 1.8f);
-            float top = float.Lerp(row[3], t < 0 ? row[2] : row[4], k);
-            float low = float.Lerp(row[6], t < 0 ? row[5] : row[7], k);
-            float horizontal = Math.Max(row[0] - x, x - row[1]) * (group == 2 ? 5 : 27);
-            distance = Math.Min(distance, 1 + Math.Max(horizontal, Math.Max(y - top, low - y) / 9));
-        }
-        return Math.Max(0, distance);
-    }
 
     public static readonly double[][] ToSide =
     [
@@ -290,4 +268,19 @@ internal static class Locks
         [[3, 262], [8, 274], [17, 290], [28, 308], [38, 328], [45, 350], [50, 372], [56.5, 395], [63, 409], [69, 421], [76, 433], [82, 443], [88, 453]],
         [[4, 262], [36, 276], [56, 286], [74, 300], [88, 324], [98, 354], [103, 390], [102, 420]],
     ];
+
+    private static readonly double[][] Setback = [[0, 0], [12, 11], [24, 22], [48, 28], [69, 37], [93, 36], [108, 30]];
+    private static readonly double[][] Falloff = [[1.385, 0], [1.426, .1], [1.474, .36], [1.506, .58], [1.545, .9],
+        [1.575, 1], [1.605, .96], [1.64, .55], [1.67, .12], [1.685, 0]];
+    private static readonly double[][] Outward = [[0, 0], [8, 8], [25, 22], [45, 25], [62, 18], [80, 10]];
+
+    public static HairStyle Style => new(
+        new(0, 1.565f, 0), new(.0385f, .049f, .118f), new(.005f, .006f, .016f), new(.05f, .123f, .47f),
+        new(.000801f, 1.442f, 580), ToSide, ToFront, ToBack,
+        [[0, 38], [40, 46], [52, 70], [62, 90], [72, 106], [84, 106], [93, 105], [106, 104], [124, 124], [180, 134]],
+        Crown,
+        new(Left, Right, Comb, Setback, Falloff, Outward, Brow, new(.0032f, .011f, .027f),
+            [[1537, 93, 93], [1539, 89, 107], [1542, 89, 112], [1554, 88, 118], [1575, 91, 120], [1594, 96, 119]]),
+        new(LockIn, LockOut, LockSide, Sides, 34, Torso.Sections),
+        new(Drape, Sleek, Widest, [1094, 1078, 1062, 1046, 1030, 1046, 1062, 1078, 1094], Curtain));
 }

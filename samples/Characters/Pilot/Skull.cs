@@ -1,4 +1,6 @@
 // Measurements adapted from Anime Pilot models/head.ts (MIT).
+using Aibou.Rendering.Anime;
+
 namespace Pilot;
 
 internal static class Skull
@@ -88,4 +90,20 @@ internal static class Skull
         [0.0565, 1.4009],
         [0.0797, 1.3777],
     ];
+
+    // Distance from centre, maximum depth along eye and lip rows in profile (mm).
+    private static readonly double[][] Cheek =
+    [
+        [0, 101.84, 94.42], [6, 92.24, 76.54], [10, 85.84, 72.62], [14, 79.44, 68.70],
+        [17, 74.64, 67.28], [19.4, 70.8, 66.04], [24, 68.97, 63.40], [30, 66.03, 59.45],
+        [36, 62.44, 54.93], [42, 58.21, 49.83], [48, 53.34, 44.15], [54, 47.83, 37.90],
+        [60, 41.68, 31.07], [66, 34.88, 23.67], [72, 27.45, 15.69], [78, 19.38, 7.13],
+        [84, 10.66, -2], [90, 1.31, -11.71]
+    ];
+
+    public static HeadShape Shape => new(Sections, Profile, Shaded,
+        new(0, 1.446f, -.006f), 1.12f, .038f, new(.0725f, 1.4848f, -.0176f),
+        new(.0143f, .0245f), .0042f, new(90, 1484.8f),
+        FaceDrawing.Linear(0xffebda), FaceDrawing.Linear(0xffe0d1),
+        Cheek, new(1516, 1.1f), new(1424, 1590), new(1438, 1462), new(0, 1.49f));
 }

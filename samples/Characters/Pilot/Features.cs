@@ -16,24 +16,6 @@ internal static class Features
     private static readonly Vector2[] Fall = Ear(new(-1.8f, 18.4f), new(-4.5f, 17), new(-6.8f, 14.3f),
         new(-8.5f, 10.7f), new(-9.3f, 7.1f), new(-9.2f, 3.1f), new(-8.5f, 0));
 
-    public static FaceDrawing Pose(FaceExpression expression)
-    {
-        List<(Vector2[], float, int)> strokes = [.. Drawing.Details];
-        foreach (int side in new[] { -1, 1 })
-        {
-            if (expression.Slant.X * side < -.65f || expression.Closed > .65f || expression.Behind > .5f)
-            {
-                continue;
-            }
-            float lift = 3 * Math.Max(0, expression.Side * side) + expression.Smile;
-            Vector2 Point(float x, float y) => new((Drawing.Eye.X + x) * side, Drawing.Eye.Y + y + lift);
-            strokes.Add(([Point(8.8f, -10.8f), Point(10, -12.5f)], 1.2f, 0x2c1d1b));
-            strokes.Add(([Point(11.7f, -9.4f), Point(13.5f, -10.8f)], 1.1f, 0x2c1d1b));
-            strokes.Add(([Point(14.7f, -6.9f), Point(16.3f, -7.9f)], 1, 0x2c1d1b));
-        }
-        return Drawing with { Details = [.. strokes] };
-    }
-
     public static readonly FaceDrawing Drawing = new(
         Origin: new(-76, 1410), Extent: new(190, 128), Eye: new(36.8f, 1489.2f),
         Iris: new(10.4f, 13.1f), Pupil: new(2.8f, 3.6f),
@@ -51,6 +33,12 @@ internal static class Features
         Colors: new(0x17131a, 0x1f1817, 0x51312c, 0xefbfb8, 0xfbfdff, 0xb9b8c8,
             0x101c35, 0x303f8c, 0x43549f, 0x628fe2, 0x8cc6f5, 0x1a1f3c, 0xffffff))
     {
+        LowerLashes =
+        [
+            (new(8.8f, -10.8f), new(10, -12.5f), 1.2f),
+            (new(11.7f, -9.4f), new(13.5f, -10.8f), 1.1f),
+            (new(14.7f, -6.9f), new(16.3f, -7.9f), 1)
+        ],
         Details =
         [
             ([.. Rise, .. Fall], 0, 0xf0bfb5), ([.. Hollow, .. Rise], 0, 0xe2a7a0),

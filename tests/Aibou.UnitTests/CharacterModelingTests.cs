@@ -1,16 +1,89 @@
 using System.Numerics;
+using Aibou.Animation;
+using Aibou.Content;
 using Aibou.Content.Assets;
+using Aibou.Core.Hosting;
 using Aibou.Modeling;
 using Aibou.Modeling.Studio;
+using Aibou.Rendering;
 using Aibou.Rendering.Anime;
 using Aibou.Rendering.Shaders;
 using Aibou.RHI.WebGpu;
+using Aibou.Shaders;
 using Xunit;
 
 namespace Aibou.UnitTests;
 
 public sealed class CharacterModelingTests
 {
+    [Fact]
+    public void Actor_TurnUsesHeadSpaceAndUpdatesOneExistingPose()
+    {
+        using var host = AibouHostBuilder.Create().AddContentSystem().AddAnimationSystem(2).Build();
+        host.Start();
+        var animation = host.Services.GetRequiredService<IAnimationSystem>();
+        Rig rig = new();
+        int joint = rig.Add("Head", Vector3.UnitY);
+        RenderScene scene = new(1);
+        AibouMesh mesh = new()
+        {
+            HeadBoneIndex = joint,
+            MorphTargets = [.. Enumerable.Range(0, 5).Select(_ => new AibouMorphTarget())]
+        };
+        AnimeCharacter character = new(mesh, rig.Skeleton("portrait", joint),
+            new() { Width = 1, Height = 1, RgbaPixels = [0, 0, 0, 0] }, default, Vector3.One, Vector3.One);
+        using var actor = new AnimeActor(character, host.Services.GetRequiredService<ContentManager>(), animation, scene);
+        actor.Update(Vector3.UnitX, Quaternion.Identity);
+        host.RunFrames(1);
+        Assert.True(scene.TryGetInstance(actor.Instance, out var first));
+        actor.Update(Vector3.UnitX, Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2), 1, .5f);
+        host.RunFrames(1);
+        Assert.True(scene.TryGetInstance(actor.Instance, out var second));
+        Assert.Equal(first.Mesh, second.Mesh);
+        Assert.Equal(first.Material, second.Material);
+        Assert.True(animation.TryGetDeformation(first.Deformation, out var pose));
+        Assert.Equal(1f, pose.PreviousMorphWeights[1]);
+        Assert.Equal(0f, pose.CurrentMorphWeights[1]);
+        Assert.NotEqual(pose.PreviousBoneMatrices[joint], pose.CurrentBoneMatrices[joint]);
+    }
+
+    [Fact]
+    public void TurningLock_FollowsAnArcWithoutMovingOtherSurfaces()
+    {
+        Float3 root = new(.08f, 1.5f, 0);
+        Float3 halfway = new(.04f, 1.5f, .04f);
+        Float3 Correct(float u) => halfway + AnimeSurface.Displace(root, halfway, default, new(u, 0), 0,
+            new(.5f, 0, 0, 0), default, default, default);
+        Float3 lockPoint = Correct(20.5f);
+        Assert.Equal(.08f, float.Hypot(lockPoint.x, lockPoint.z), 5);
+        Assert.Equal(halfway, Correct(.5f));
+    }
+
+    [Fact]
+    public void DrawnFace_RespondsToKeyVisibilityAndIrradiance()
+    {
+        SurfaceValues face = new() { TexCoord1 = new(4, .8f), BaseColor = new(1) };
+        LightValues light = new() { LightDirection = new(0, 0, 1), LightColor = new(1, .5f, .25f), Shadow = 1 };
+        Float3 lit = AnimeSurface.Light(face, light);
+        Assert.True(lit.x > lit.y && lit.y > lit.z);
+        light.Shadow = 0;
+        Float3 shadow = AnimeSurface.Light(face, light);
+        Assert.True(shadow.x < lit.x);
+        light.LightDirection = new(0, 0, -1);
+        Float3 back = AnimeSurface.Light(face, light);
+        Assert.True(back.x < shadow.x);
+        light.AmbientIrradiance = new(0, 0, 1);
+        Assert.True(AnimeSurface.Light(face, light).z > back.z);
+    }
+
+    [Fact]
+    public void Sheet_MatchesMeasuredQuarterAndUsesProfileAtSixty()
+    {
+        DrawingSheet sheet = new(.001, 0, 0, 0, [(0, 0, 0, 1), (30, 1, 1, 2), (90, 2, 2, 3)]);
+        Assert.Equal(30, sheet.Nearest(-45));
+        Assert.Equal(90, sheet.Nearest(60));
+    }
+
     [Fact]
     public void PartCache_IsolatesRevisionsAndPreviewAndReturnsUnmodifiedStreams()
     {
