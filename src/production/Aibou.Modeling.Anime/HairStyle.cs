@@ -207,9 +207,10 @@ public sealed class HairStyle(Vector3 mid, Vector3 navy, Vector3 ink, Vector3 li
                 p.X -= .0035f * Smooth(mid.Y - 0.045f, mid.Y + 0.030f, p.Y);
                 if (pair.Torso is { Length: > 0 } torso && p.Y < torso[^1][0])
                 {
-                    double x = p.X / Table(torso, p.Y);
+                    // Fit against the inside edge of the moving strand, not just the rest vertex.
+                    double x = Math.Max(0, p.X - .02) / Table(torso, p.Y);
                     double skin = Table(torso, p.Y, 3) + Table(torso, p.Y, 2) * Math.Sqrt(Math.Max(0, 1 - x * x));
-                    p.Z = Math.Max(p.Z, (float)skin + .008f);
+                    p.Z = Math.Max(p.Z, (float)skin + .018f);
                 }
                 p.X -= .005f * Smooth(mid.Y - .125f, mid.Y - .065f, p.Y) * Smooth(mid.Y + .02f, mid.Y - .025f, p.Y) * (1 - (float)u);
                 float crownBlend = Smooth(mid.Y - .003f, mid.Y + .065f, p.Y);
@@ -284,7 +285,8 @@ public sealed class HairStyle(Vector3 mid, Vector3 navy, Vector3 ink, Vector3 li
             double[][] lockSide = locks!.Profile;
             float lockDepth = (float)double.Lerp(Table(lockSide, p.Y), Table(lockSide, p.Y, 2), vertex.TexCoord.X - 20);
             float free = Smooth(mid.Y + .12f, mid.Y + .085f, p.Y);
-            back = 1000 * Math.Max(0, p.Z - lockDepth) * free;
+            float chest = locks.Torso is { Length: > 0 } torso ? Smooth((float)torso[^1][0] - .12f, (float)torso[^1][0], p.Y) : 1;
+            back = 1000 * Math.Max(0, p.Z - lockDepth) * free * chest;
             outwards = float.Lerp(4 + .9f * back, locks.ProfileFlare, Smooth(mid.Y - .145f, mid.Y - .095f, p.Y)) * free;
             // Keep a turning lock on the scalp rather than translating its root through the cap.
             float fit = Smooth(mid.Y - .035f, mid.Y + .035f, p.Y) * free;

@@ -99,12 +99,21 @@ public sealed partial class Wardrobe
         }
         Vector3 c = body.Trunk(buckleAngle, y, .016);
         Vector3 axis = new(MathF.Cos(buckleAngle), 0, -MathF.Sin(buckleAngle));
-        Plate(c, new(width * 1.37f, width * .87f, .012f), metal, Mount.Hip, 1, buckleAngle);
+        Vector3 normal = new(MathF.Sin(buckleAngle), 0, MathF.Cos(buckleAngle));
+        void Clip(float x, float dy, float depth, float w, float h, int color) =>
+            Plate(c + width * (axis * x + Vector3.UnitY * dy + normal * depth), new(w * width, h * width, .007f), color, Mount.Hip, 1, buckleAngle);
+        Clip(0, 0, 0, 1.47f, .77f, inlay);
         foreach (int edge in new[] { -1, 1 })
         {
-            Plate(c + axis * (edge * width * .45f) + Vector3.UnitZ * .008f, new(.01f, width * .64f, .006f), inlay, Mount.Hip, 1, buckleAngle);
+            Clip(.69f * edge, 0, .08f, .10f, .84f, metal);
+            Clip(.37f * edge, 0, .08f, .10f, .84f, metal);
+            Clip(.53f * edge, -.37f, .08f, .26f, .10f, metal);
+            Clip(.53f * edge, .37f, .08f, .26f, .10f, metal);
+            Clip(-.095f, edge * .29f, .12f, .39f, .13f, metal);
+            Clip(.225f, edge * .28f, .14f, .17f, .24f, metal);
         }
-        Plate(c + Vector3.UnitZ * .009f, new(width * .39f, width * .51f, .01f), metal, Mount.Hip, 1, buckleAngle);
+        Clip(.04f, 0, .15f, .57f, .38f, metal);
+        Clip(-.12f, 0, .22f, .24f, .1f, leather);
     }
 
     /// <summary>Thigh strap, suspension ties, fitted angular sheath, auxiliary pouch and ribbed sidearm grip.</summary>
@@ -146,8 +155,19 @@ public sealed partial class Wardrobe
         }
         Plate(Local(0, .27f * length, .023f), new(.008f, .095f, .016f), strap, Mount.Thigh, s);
         Plate(Local(0, .20f * length, .029f), new(.005f, .018f, .018f), metal, Mount.Thigh, s);
-        Plate(Local(s * .061f, -.015f, -.008f), new(.035f, .11f, .033f), trim, Mount.Thigh, s);
-        Plate(Local(s * .061f, .022f, .011f), new(.006f, .018f, .014f), accent, Mount.Thigh, s);
+        Vector3 can = Local(s * .063f, -.015f, -.004f);
+        void Ring(float y, float r, float h, int color) => Add(Transform(Cylinder(r, h, 16),
+            Matrix4x4.CreateRotationX(MathF.PI / 2) * Matrix4x4.CreateTranslation(can + y * Vector3.UnitY)),
+            color, Mount.Thigh, s, AnimeKind.Gear, .23f);
+        Ring(0, .018f, .108f, trim);
+        Ring(.055f, .019f, .011f, strap);
+        Ring(.064f, .013f, .008f, metal);
+        Ring(.07f, .01f, .006f, accent);
+        foreach (float y in new[] { -.046f, .03f })
+        {
+            Ring(y, .020f, .011f, strap);
+            Plate(can + new Vector3(-s * .005f, y, .019f), new(.024f, .011f, .021f), strap, Mount.Thigh, s);
+        }
     }
 
     /// <summary>Overlapping domed pauldrons fitted to the upper arm with rolled contrasting rims.</summary>
@@ -200,10 +220,9 @@ public sealed partial class Wardrobe
     public void Sabre(int side, float length, float rake, int leather, int metal, int blade, float draw = 0)
     {
         int s = side;
-        Vector3 anchor = body.Trunk(s * .97, body.Hips.Y + .031, .082);
-        Vector3 direction = Vector3.Normalize(new Vector3(.33f * s, -MathF.Cos(rake), -MathF.Sin(rake)));
-        anchor.X = s * (body.Wrist.X + .024f);
-        anchor.Z += .029f;
+        Vector3 anchor = body.Trunk(s * 1.08, body.Hips.Y + .018, .024);
+        Vector3 direction = Vector3.Normalize(new Vector3(.19f * s, -MathF.Cos(rake), -MathF.Sin(rake)));
+        anchor.Z += .03f;
         Vector3 edge = new(0, -MathF.Sin(rake), MathF.Cos(rake));
         Vector3 Point(float t) => anchor + length * (t * direction - .09f * t * t * edge);
         Vector3[] path = Path(5, t => Point((float)t));
@@ -225,12 +244,12 @@ public sealed partial class Wardrobe
             Vector3 p = grip - direction * (.016f + .023f * j);
             Fit(Tube([p, p - direction * (j == 7 ? .014f : .003f)], 2, 12, _ => j == 7 ? .021 : .015), metal);
         }
-        foreach (float t in new[] { .015f, .185f })
+        foreach (float t in new[] { .015f, .12f })
         {
             Vector3 buckle = body.Trunk(s * (.65 + t * 2), body.Waist.Y - .037, .014);
             Vector3 end = Point(t);
-            Vector3 sag = Vector3.Lerp(buckle, end, .5f) + new Vector3(0, -.015f, .031f);
-            Piping([buckle, sag, end], .008f, leather, Mount.Hip, s);
+            Vector3 sag = Vector3.Lerp(buckle, end, .5f) + new Vector3(0, -.012f, .01f);
+            Piping([buckle, sag, end], .0055f, leather, Mount.Hip, s);
             Fit(Transform(Torus(.014f, .003f, 16, 6), Matrix4x4.CreateTranslation(end + Vector3.UnitZ * .018f)), metal);
         }
     }

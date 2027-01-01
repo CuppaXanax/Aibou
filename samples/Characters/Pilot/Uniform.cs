@@ -45,6 +45,6 @@ internal static class Uniform
     {
         w.ShoulderPads(new(.089f, .063f, .078f), 3, 0x334574, 0xeab974);
         w.Cravat(.12f, .191f, 0xf8eff4, 0xeab974, 0x3661aa);
-        w.Sabre(-1, .77f, .53f, 0x30354e, 0xeab974, 0xd3dbf5);
+        w.Sabre(-1, .77f, -.083f, 0x30354e, 0xeab974, 0xd3dbf5);
     }
 }

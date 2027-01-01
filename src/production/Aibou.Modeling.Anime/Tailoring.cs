@@ -35,9 +35,9 @@ public sealed partial class Wardrobe
             ref var v = ref vertices[i];
             Vector3 p = v.Position;
             float fold = body.Bust.Y - .008f + .013f * MathF.Sin(46 * Math.Abs(p.X));
-            float clear = HeadShape.Smooth(fold - .008f, fold + .004f, p.Y);
-            v.TexCoord1.Y = .31f + .24f * clear;
-            v.Color *= new Vector4(new Vector3(.64f + .36f * clear), 1);
+            float clear = HeadShape.Smooth(fold - .004f, fold + .005f, p.Y);
+            v.TexCoord1.Y = .89f;
+            v.Color *= new Vector4(new Vector3(.59f + .41f * clear), 1);
         });
         Panel(collar - .005, collar + .001, 3, (a, y) =>
         {
@@ -86,7 +86,12 @@ public sealed partial class Wardrobe
             p.Z = float.Lerp(p.Z, body.Hip.Z, t * .76f);
             p.Y += .036f * t * Math.Abs((float)Math.Sin(a));
             return p;
-        }, cloth, Mount.Trunk, columns: 52);
+        }, cloth, Mount.Trunk, columns: 52, detail: (vertices, i) =>
+        {
+            ref var v = ref vertices[i];
+            v.Normal = Unit(new(v.Position.X, 0, v.Position.Z - body.Hip.Z), Vector3.UnitZ);
+            v.TexCoord1.Y = .64f;
+        });
         Piping(Path(10, t => body.Trunk(.075, double.Lerp(body.Hips.Y + .004, waist, t), .003)), .0008f, seam, Mount.Trunk);
         foreach (int s in new[] { -1, 1 })
         {
@@ -116,8 +121,17 @@ public sealed partial class Wardrobe
             Vector2[] outline = [new(-.017f, -.074f), new(.017f, -.074f), new(.033f, .01f),
                 new(.021f, .07f), new(-.021f, .07f), new(-.033f, .01f)];
             Add(Transform(Bevel(outline, .011f, .002f), Matrix4x4.CreateTranslation(knee)), pad, Mount.Leg, s, AnimeKind.Gear);
-            Plate(knee + Vector3.UnitZ * .008f, new(.053f, .042f, .01f), seam, Mount.Leg, s, roll: .28f * s);
-            Plate(knee + new Vector3(.03f * s, -.01f, .007f), new(.013f, .021f, .01f), metal, Mount.Leg, s, roll: -.54f * s);
+            void ScalePlate(float w, float h, float y, float z, int color)
+            {
+                Vector2[] rim = [new(-w * .64f, -h), new(w * .62f, -h), new(w, .23f * h),
+                    new(.59f * w, h), new(-.6f * w, h), new(-w, .23f * h)];
+                Add(Transform(Bevel(rim, .009f, .002f), Matrix4x4.CreateTranslation(knee + new Vector3(0, y, z))),
+                    color, Mount.Leg, s, AnimeKind.Gear, .32f);
+            }
+            ScalePlate(.032f, .041f, -.031f, .007f, seam);
+            ScalePlate(.036f, .032f, .004f, .014f, pad);
+            ScalePlate(.025f, .019f, .012f, .021f, panel);
+            Plate(knee + new Vector3(.029f * s, -.01f, .019f), new(.013f, .021f, .01f), metal, Mount.Leg, s, roll: -.54f * s);
         }
     }
 
@@ -193,12 +207,12 @@ public sealed partial class Wardrobe
             Piping(Path(32, u => Surface(u, 0)), .0015f, seam, Mount.Coat, s);
             Piping(Path(32, v => Surface(1, v)), .001f, seam, Mount.Coat, s);
             Piping(Path(32, u => Surface(u, 1)), .002f, seam, Mount.Coat, s);
-            foreach (double start in new[] { .15, .47, .74, .92 })
+            foreach (double start in s > 0 ? new[] { .16, .48, .8, .96 } : new[] { .24, .57, .87 })
             {
                 Add(Grid(4, 16, (u, v) =>
                 {
-                    double length = start < .5 ? .31 : .225;
-                    double a = start - .115 * v * v + u * .055 * Math.Sin(v * Math.PI);
+                    double length = .167 + .163 * Math.Abs(Math.Sin(start * 13 + s));
+                    double a = start - (.076 + .043 * s) * v * v + u * .047 * Math.Sin(v * Math.PI);
                     return Cloth(a, belt - length * v, .002);
                 }, flip: s > 0), lining, Mount.Coat, s, ink: 0);
             }
@@ -224,7 +238,18 @@ public sealed partial class Wardrobe
                 q.Z += .078f * MathF.Sin(MathF.PI * Math.Min(1, t / .74f));
                 return q;
             }
-            Add(Grid(14, 40, Fold, flip: s > 0), wool, Mount.Lapel, s);
+            Add(Grid(18, 50, Fold, flip: s > 0), wool, Mount.Lapel, s, open: .86f);
+            Vector3 Collar(double u, double v)
+            {
+                Vector3 p = Cloth(.28 + .72 * u, top - .067 + .084 * v, .012 + .022 * v);
+                p.Y += (float)(.033 * (1 - u) * v);
+                return Vector3.Lerp(Fold(v, .62), p, HeadShape.Smooth(0, .38f, (float)u));
+            }
+            Add(Grid(36, 6, Collar, flip: s < 0), wool, Mount.Trunk, s, open: .8f);
+            foreach (double v in new[] { 0, .74, 1 })
+            {
+                Piping(Path(28, u => Collar(u, v)), .0013f, seam, Mount.Trunk, s);
+            }
             Add(Grid(20, 7, (u, v) => Vector3.Lerp(Fold(0, .62 + u * .38), Cloth(.05 + .34 * u, top - .092), (float)v),
                 flip: s < 0), wool, Mount.Lapel, s);
             Add(Grid(20, 10, (u, v) =>
@@ -248,8 +273,8 @@ public sealed partial class Wardrobe
             double low = sleeve[0][0], high = sleeve[^1][0];
             Vector3 Sleeve(double a, double y, double ease = 0)
             {
-                double fold = .0045 * Math.Cos(4 * a + 24 * y) + .005 * Math.Exp(-Math.Pow((y - body.Elbow.Y) / .075, 2))
-                    * Math.Sin(y * 93 + 1.8 * Math.Sin(a));
+                double fold = .0024 * Math.Cos(4 * a + 24 * y + s) + .003 * Math.Exp(-Math.Pow((y - body.Elbow.Y) / .075, 2))
+                    * Math.Sin(y * 81 + 1.8 * Math.Sin(a) + s);
                 return Limb(sleeve, s, a, y, ease + fold);
             }
             Panel(low, high, 40, (a, y) => Sleeve(a, y), cloth, Mount.Arm, s);
@@ -257,8 +282,8 @@ public sealed partial class Wardrobe
             {
                 foreach (double a in new[] { -.53, 1.07, 2.79 })
                 {
-                    Add(Grid(4, 12, (u, v) => Sleeve(a + d * .59 * v + u * .43 * Math.Sin(Math.PI * v),
-                        body.Elbow.Y - .012 + d * (.014 + .082 * v), .0013), flip: s * d < 0),
+                    Add(Grid(4, 12, (u, v) => Sleeve(a + s * .29 + d * .59 * v + u * .43 * Math.Sin(Math.PI * v),
+                        body.Elbow.Y - .012 + d * (.014 + (.071 + s * .019) * v), .0016), flip: s * d < 0),
                         seam, Mount.Arm, s, ink: 0, open: .76f);
                 }
             }
@@ -277,21 +302,39 @@ public sealed partial class Wardrobe
                 Piping(Path(28, t => y == high ? Sleeve(t * Math.Tau, y) : Limb(sleeve, s, t * Math.Tau, y, .008)),
                     .0017f, seam, Mount.Arm, s);
             }
-            Add(Grid(16, 3, (u, v) => Limb(sleeve, s, .34 + u * 2.27, low + .01 + .021 * v, .011),
-                flip: s < 0), cloth, Mount.Arm, s);
+            Vector3 Tab(double u, double v) => Limb(sleeve, s, .34 + u * 2.27, low + .01 + .021 * v,
+                .008 + .0023 * Math.Min(1, Math.Sin(Math.PI * u) * 6));
+            Add(Grid(32, 4, Tab, flip: s < 0), cloth, Mount.Arm, s, ink: 0);
+            foreach (double v in new[] { 0, 1 })
+            {
+                Piping(Path(18, t => Tab(t, v)), .00085f, seam, Mount.Arm, s);
+            }
             foreach (double a in new[] { .51, 2.43 })
             {
                 Plate(Limb(sleeve, s, a, low + .02, .013), new(.012f, .012f, .006f), snap, Mount.Arm, s, yaw: s * (float)a);
             }
             if (s == bandSide)
             {
-                Panel(high - band, high, 8, (a, y) => Limb(sleeve, s, a, y, .009), patch, Mount.Arm, s);
+                Vector3 Band(double a, double y) => Sleeve(a, y + .005 * Math.Cos(a), .0019);
+                Panel(high - band, high, 15, Band, patch, Mount.Arm, s, columns: 48);
+                Piping(Path(30, t => Band(t * Math.Tau, high - band)), .0015f, patch, Mount.Arm, s);
+                for (int j = 0; j <= 2; j++)
+                {
+                    foreach (int edge in new[] { -1, 1 })
+                    {
+                        float angle = 1.38f + edge * .47f;
+                        Vector3 point = Sleeve(angle, high - band - .016 - j * .051, .002f);
+                        Add(Transform(Torus(.0055f, .0016f, 14, 6), Matrix4x4.CreateRotationY(s * angle)
+                            * Matrix4x4.CreateTranslation(point)), snap, Mount.Arm, s, AnimeKind.Gear);
+                    }
+                }
                 for (int j = 0; j < 2; j++)
                 {
                     foreach (int d in new[] { -1, 1 })
                     {
-                        Piping(Path(8, t => Sleeve(1.38 + d * (t - .5) * .94, high - band - .016 - (j + t) * .051, .005)),
-                            .004f, lace, Mount.Arm, s);
+                        Piping(Path(16, t => Sleeve(1.38 + d * (t - .5) * .94, high - band - .016 - (j + t) * .051,
+                            -.002 + (.01 + d * .0027) * Math.Min(1, 4 * Math.Sin(Math.PI * t)))),
+                            .0033f, lace, Mount.Arm, s);
                     }
                 }
             }

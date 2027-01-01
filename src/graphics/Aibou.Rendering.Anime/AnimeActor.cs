@@ -48,7 +48,7 @@ public sealed class AnimeActor : IDisposable
             ShaderSurfaceId = AnimeSurface.Surface.SurfaceId,
             ShadingModel = MaterialShadingModel.PbrMetallicRoughness,
             CullMode = MaterialCullMode.None,
-            Scalars = { [OutlineWidth] = .00155f, [OutlineMinPixelWidth] = .93f },
+            Scalars = { [OutlineWidth] = .00128f, [OutlineMinPixelWidth] = .66f },
             Vectors =
             {
                 [OutlineColor] = new(.006f, .006f, .014f, 1),

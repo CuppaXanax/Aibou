@@ -133,8 +133,8 @@ public static partial class AnimeSurface
         float deep = 1f - Smoothstep(.08f, .5f, open);
         float cloth = Step(.5f, kind) * (1f - Step(1.5f, kind));
         float turn = Dot(n, lights.LightDirection) * .5f + .5f + (open - .5f) * Lerp(.9f, .45f, cloth);
-        float lit = Smoothstep(Lerp(.47f, .495f, cloth), Lerp(.57f, .525f, cloth), turn);
-        lit *= Lerp(1f, Smoothstep(.15f, .85f, lights.Shadow), Lerp(.75f, .9f, cloth));
+        float lit = Smoothstep(Lerp(.47f, .425f, cloth), Lerp(.57f, .59f, cloth), turn);
+        lit *= Lerp(1f, Smoothstep(.15f, .85f, lights.Shadow), Lerp(.75f, .38f, cloth));
         lit *= 1f - .75f * deep * cloth;
         float dark = 1f - Smoothstep(.10f, .30f, Dot(paint, new Float3(.2126f, .7152f, .0722f)));
         Float3 shade = clothShade * .82f;
