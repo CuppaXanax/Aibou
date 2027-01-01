@@ -110,9 +110,12 @@ internal static partial class PbrModule
             {
                 if (!ShaderDefines.IsDefined("AIBOU_LIGHT_EVALUATOR"))
                 {
-                    directColor = new Float3(0.0f);
-                    indirectColor = new Float3(0.0f);
-                    return;
+                    if (!ShaderDefines.IsDefined("AIBOU_SURFACE_LIGHTING"))
+                    {
+                        directColor = new Float3(0.0f);
+                        indirectColor = new Float3(0.0f);
+                        return;
+                    }
                 }
             }
 

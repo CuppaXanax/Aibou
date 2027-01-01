@@ -192,7 +192,7 @@ public sealed class PipelineVariantCache
     }
 
     internal static bool IsMeshShaderCompatible(ShaderAsset asset) =>
-        asset.MaxDisplacement <= 0f && !asset.HasCoverage && !asset.HasEvaluator && !asset.HasLightEvaluator;
+        asset.MaxDisplacement <= 0f && !asset.HasCoverage && !asset.HasEvaluator && !asset.HasLightEvaluator && !asset.HasSurfaceLighting;
 
     /// <summary>
     /// Looks up a compiled pipeline handle with zero managed allocations on a cache hit, compiling and inserting on a miss.

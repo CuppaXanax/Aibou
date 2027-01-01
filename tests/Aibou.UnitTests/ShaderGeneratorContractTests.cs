@@ -16,6 +16,30 @@ namespace Aibou.UnitTests;
 public sealed class ShaderGeneratorContractTests
 {
     [Fact]
+    public void FinalLighting_RequiresEvaluatorAndRoundTrips()
+    {
+        const string source = """
+            [AibouShader("FinalLight")]
+            [ShaderSurface("FinalLight", ShaderSurfaceFamily.Standard)]
+            internal static partial class FinalLight
+            {
+                [SurfaceEvaluator]
+                internal static SurfaceValues Evaluate(SurfaceValues input) => input;
+
+                [SurfaceLighting]
+                internal static Float3 Light(SurfaceValues s, LightValues l) =>
+                    s.VertexColor.xyz * l.Shadow + l.LocalLights;
+            }
+            """;
+        GeneratorRun run = Run(source);
+        run.AssertNoErrors();
+        ShaderContract contract = ShaderContractCodec.Deserialize(run.Constant("__AibouShaderManifest"));
+        Assert.True(Assert.Single(contract.Surfaces).HasSurfaceLighting);
+        Run(source.Replace("[SurfaceEvaluator]", "", StringComparison.Ordinal)).AssertDiagnostic("AIBOU092");
+        Run(source.Replace("LightValues l", "SurfaceValues l", StringComparison.Ordinal)).AssertDiagnostic("AIBOU092");
+    }
+
+    [Fact]
     public void SingleGraphicsPair_EmitsTypedPassAndStageSignatures()
     {
         const string source = """

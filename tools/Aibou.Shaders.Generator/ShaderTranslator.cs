@@ -91,6 +91,9 @@ namespace Aibou.Shaders.Generator
             IMethodSymbol[] lightEvaluators = type.GetMembers().OfType<IMethodSymbol>()
                 .Where(m => TranslationContext.HasAttribute(m, "LightEvaluatorAttribute"))
                 .ToArray();
+            IMethodSymbol[] lighting = type.GetMembers().OfType<IMethodSymbol>()
+                .Where(m => TranslationContext.HasAttribute(m, "SurfaceLightingAttribute"))
+                .ToArray();
             IMethodSymbol? evaluator = evaluators.FirstOrDefault();
             var surfaceFunctions = new List<IMethodSymbol>();
             float maxDisplacement = 0.0f;
@@ -198,7 +201,30 @@ namespace Aibou.Shaders.Generator
                 }
             }
 
-            bool hasNewSurfaceProviders = vertexModifiers.Length > 0 || coverageEvaluators.Length > 0 || lightEvaluators.Length > 0;
+            bool hasSurfaceLighting = lighting.Length != 0;
+            if (lighting.Length > 1)
+            {
+                context.Report("AIBOU093", "Multiple [SurfaceLighting] providers are ambiguous; declare exactly one", lighting[1].Locations.FirstOrDefault());
+                canEmit = false;
+            }
+            else if (hasSurfaceLighting)
+            {
+                INamedTypeSymbol? color = compilation.GetTypeByMetadataName("Aibou.Shaders.Float3");
+                INamedTypeSymbol? surface = compilation.GetTypeByMetadataName("Aibou.Shaders.SurfaceValues");
+                INamedTypeSymbol? lights = compilation.GetTypeByMetadataName("Aibou.Shaders.LightValues");
+                if (evaluator is null || hasLightEvaluator || !IsSurfaceFunction(lighting[0], "Light", color, new ITypeSymbol?[] { surface, lights }))
+                {
+                    context.Report("AIBOU092", "[SurfaceLighting] requires static Float3 Light(SurfaceValues surface, LightValues lights), a [SurfaceEvaluator] and no [LightEvaluator]", lighting[0].Locations.FirstOrDefault());
+                    canEmit = false;
+                    hasSurfaceLighting = false;
+                }
+                else
+                {
+                    surfaceFunctions.Add(lighting[0]);
+                }
+            }
+
+            bool hasNewSurfaceProviders = hasSurfaceLighting || vertexModifiers.Length > 0 || coverageEvaluators.Length > 0 || lightEvaluators.Length > 0;
             bool hasSurfaceFunctions = evaluator is not null || hasNewSurfaceProviders;
             if ((evaluator is not null || hasNewSurfaceProviders) &&
                 (entries.Count != 0 || template || requiredFeatures != 0 ||
@@ -212,12 +238,12 @@ namespace Aibou.Shaders.Generator
                 canEmit = false;
             }
             if (entries.Count == 0 && !template && evaluators.Length == 0 &&
-                vertexModifiers.Length == 0 && coverageEvaluators.Length == 0 && lightEvaluators.Length == 0)
+                vertexModifiers.Length == 0 && coverageEvaluators.Length == 0 && lightEvaluators.Length == 0 && lighting.Length == 0)
             {
                 context.Report("AIBOU001", "[AibouShader] class '" + type.Name + "' declares no [ShaderEntry] methods", location);
             }
 
-            foreach (IMethodSymbol method in entries.Concat(vertexModifiers).Concat(coverageEvaluators).Concat(lightEvaluators))
+            foreach (IMethodSymbol method in entries.Concat(vertexModifiers).Concat(coverageEvaluators).Concat(lightEvaluators).Concat(lighting))
             {
                 if (SurfaceResourceUsage.UsesCustom0(method, compilation))
                 {
@@ -451,6 +477,7 @@ namespace Aibou.Shaders.Generator
                 maxDisplacement: maxDisplacement,
                 hasCoverage: hasCoverage,
                 hasLightEvaluator: hasLightEvaluator,
+                hasSurfaceLighting: hasSurfaceLighting,
                 usesCustom0Texture: evaluator is not null && SurfaceResourceUsage.UsesCustom0(evaluator, compilation));
             var entryArtifacts = new List<EntryArtifactInfo>();
             for (int i = 0; i < contractBuild.Entries.Count; i++)

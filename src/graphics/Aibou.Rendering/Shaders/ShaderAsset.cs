@@ -55,6 +55,9 @@ public sealed class ShaderAsset
     /// <summary>Gets whether the generated surface module provides a per-light evaluator.</summary>
     public bool HasLightEvaluator { get; private set; }
 
+    /// <summary>Gets whether the surface provides final forward lighting.</summary>
+    public bool HasSurfaceLighting { get; private set; }
+
     /// <summary>Gets the stable typed surface represented by this shader asset, if it was registered from a generated surface.</summary>
     public ShaderSurfaceReference? SurfaceReference { get; private set; }
 
@@ -205,6 +208,7 @@ public sealed class ShaderAsset
             HasCoverage = HasCoverage,
             HasEvaluator = HasEvaluator,
             HasLightEvaluator = HasLightEvaluator,
+            HasSurfaceLighting = HasSurfaceLighting,
             SurfaceReference = SurfaceReference,
             SurfaceDescriptor = SurfaceDescriptor,
             SurfaceProviderNames = SurfaceProviderNames,
@@ -232,6 +236,7 @@ public sealed class ShaderAsset
             HasCoverage = HasCoverage,
             HasEvaluator = HasEvaluator,
             HasLightEvaluator = HasLightEvaluator,
+            HasSurfaceLighting = HasSurfaceLighting,
             SurfaceReference = SurfaceReference,
             SurfaceDescriptor = SurfaceDescriptor,
             SurfaceProviderNames = SurfaceProviderNames,
@@ -264,6 +269,7 @@ public sealed class ShaderAsset
         HasCoverage = snapshot.HasCoverage;
         HasEvaluator = snapshot.HasEvaluator;
         HasLightEvaluator = snapshot.HasLightEvaluator;
+        HasSurfaceLighting = snapshot.HasSurfaceLighting;
         SurfaceReference = snapshot.SurfaceReference;
         SurfaceDescriptor = snapshot.SurfaceDescriptor;
         SurfaceProviderNames = snapshot.SurfaceProviderNames;
@@ -296,14 +302,15 @@ public sealed class ShaderAsset
         float maxDisplacement,
         bool hasCoverage,
         bool hasEvaluator,
-        bool hasLightEvaluator = false)
+        bool hasLightEvaluator = false,
+        bool hasSurfaceLighting = false)
     {
         if (!float.IsFinite(maxDisplacement) || maxDisplacement < 0.0f)
         {
             throw new ArgumentOutOfRangeException(nameof(maxDisplacement), "Maximum displacement must be finite and non-negative.");
         }
 
-        bool hasHooks = maxDisplacement > 0.0f || hasCoverage || hasLightEvaluator;
+        bool hasHooks = maxDisplacement > 0.0f || hasCoverage || hasLightEvaluator || hasSurfaceLighting;
         if (hasHooks && string.IsNullOrWhiteSpace(surfaceModulePath))
         {
             throw new ArgumentException("A generated surface module path is required when a surface hook is present.", nameof(surfaceModulePath));
@@ -321,6 +328,7 @@ public sealed class ShaderAsset
         HasCoverage = hasCoverage;
         HasEvaluator = hasEvaluator;
         HasLightEvaluator = hasLightEvaluator;
+        HasSurfaceLighting = hasSurfaceLighting;
     }
 
     private static string? Fingerprint(string? source) =>

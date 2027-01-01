@@ -561,7 +561,8 @@ sealed class ShaderSurfaceDescriptor
         bool hasLightEvaluator,
         int layoutVersion,
         IReadOnlyList<ShaderSurfaceParameterDescriptor>? parameters,
-        bool usesCustom0Texture = false)
+        bool usesCustom0Texture = false,
+        bool hasSurfaceLighting = false)
     {
         AssetId = assetId ?? throw new ArgumentNullException(nameof(assetId));
         Name = name ?? throw new ArgumentNullException(nameof(name));
@@ -572,6 +573,7 @@ sealed class ShaderSurfaceDescriptor
         MaxDisplacement = maxDisplacement;
         HasCoverage = hasCoverage;
         HasLightEvaluator = hasLightEvaluator;
+        HasSurfaceLighting = hasSurfaceLighting;
         LayoutVersion = layoutVersion;
         Parameters = parameters is null ? Array.Empty<ShaderSurfaceParameterDescriptor>() : Array.AsReadOnly(parameters.ToArray());
         UsesCustom0Texture = usesCustom0Texture;
@@ -586,6 +588,7 @@ sealed class ShaderSurfaceDescriptor
     public float MaxDisplacement { get; }
     public bool HasCoverage { get; }
     public bool HasLightEvaluator { get; }
+    public bool HasSurfaceLighting { get; }
     public int LayoutVersion { get; }
     public IReadOnlyList<ShaderSurfaceParameterDescriptor> Parameters { get; }
     public bool UsesCustom0Texture { get; }

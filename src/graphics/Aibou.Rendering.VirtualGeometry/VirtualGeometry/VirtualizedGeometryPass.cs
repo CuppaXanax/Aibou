@@ -105,7 +105,7 @@ public sealed class VirtualizedGeometryPass : IRenderPass, IOutputFormatListener
             (materialShader.MaxDisplacement > 0f ||
              materialShader.HasCoverage ||
              materialShader.HasEvaluator ||
-             materialShader.HasLightEvaluator))
+             materialShader.HasLightEvaluator || materialShader.HasSurfaceLighting))
         {
             throw new NotSupportedException(
                 $"Virtualized geometry does not evaluate vertex modifiers, material coverage, or light evaluators for '{materialShader.Name}'.");

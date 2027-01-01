@@ -17,6 +17,28 @@ namespace Aibou.UnitTests;
 public sealed class ShaderSurfaceCompositionTests
 {
     [Fact]
+    public void FinalLighting_LinksAfterEvaluatedMaterialOnBothTargets()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "final-lighting-validation");
+        Directory.CreateDirectory(directory);
+        foreach (ShaderPassId pass in new[] { ShaderPassId.ForwardMain, ShaderPassId.Transparent })
+        {
+            string hlsl = FlattenLinkedSurfacePass(FinalLightingShader.Surface, FinalLightingShader.Module, pass, false);
+            string wgsl = FlattenLinkedSurfacePass(FinalLightingShader.Surface, FinalLightingShader.Module, pass, true);
+            foreach (string source in new[] { hlsl, wgsl })
+            {
+                Assert.Equal(2, Count(source, "EvaluateSurfaceLighting("));
+                Assert.Contains("authored.WorldPosition = i.WorldPos", source);
+                Assert.Contains("authored.TexCoord1 = i.TexCoord1", source);
+                Assert.Contains("authored.VertexColor = i.VertexColor", source);
+                Assert.Contains("return Light(authored, lights)", source);
+            }
+            ValidateLinkedHlslWithDxc(hlsl, directory, pass.ToString());
+            ValidateLinkedWgslWithNaga(wgsl, directory, pass.ToString());
+        }
+    }
+
+    [Fact]
     public void VisibilityRemapSupportIsClearedWhenForwardVertexPassIsOverridden()
     {
         var shader = new ShaderAsset(1, "Game/Custom", ShaderFeatureFlags.None, ShadingModelId.Pbr);

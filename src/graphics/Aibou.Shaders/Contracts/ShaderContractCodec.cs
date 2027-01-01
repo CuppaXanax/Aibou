@@ -276,14 +276,14 @@ static class ShaderContractCodec
             AddId(ids, surface.AssetId, "surface");
             RequireName(surface.Name, "surface");
             if (contract.SchemaVersion < 5 &&
-                (surface.MaxDisplacement != 0.0f || surface.HasCoverage || surface.HasLightEvaluator ||
+                (surface.MaxDisplacement != 0.0f || surface.HasCoverage || surface.HasLightEvaluator || surface.HasSurfaceLighting ||
                  surface.LayoutVersion != 1 || surface.Parameters.Count != 0 || surface.UsesCustom0Texture))
             {
                 throw new ArgumentException("Surface functions and typed surface parameter metadata require shader contract schema version 5.", nameof(contract));
             }
 
             if ((!IsFinite(surface.MaxDisplacement) || surface.MaxDisplacement < 0.0f) ||
-                ((surface.HasEvaluator || surface.MaxDisplacement > 0.0f || surface.HasCoverage || surface.HasLightEvaluator ||
+                ((surface.HasEvaluator || surface.MaxDisplacement > 0.0f || surface.HasCoverage || surface.HasLightEvaluator || surface.HasSurfaceLighting ||
                   surface.UsesCustom0Texture) &&
                 (surface.Family != ShaderSurfaceFamily.Standard ||
                  contract.Surfaces.Count != 1 || contract.Kind != ShaderContractKind.Template ||
@@ -308,6 +308,11 @@ static class ShaderContractCodec
             if (surface.LayoutVersion < 1)
             {
                 throw new ArgumentException("Surface layout versions must be positive.", nameof(contract));
+            }
+
+            if (surface.HasSurfaceLighting && (!surface.HasEvaluator || surface.HasLightEvaluator))
+            {
+                throw new ArgumentException("Surface lighting requires a surface evaluator and cannot replace and customize individual lights simultaneously.", nameof(contract));
             }
 
             if (surface.UsesCustom0Texture && !surface.HasEvaluator)
@@ -680,6 +685,10 @@ static class ShaderContractCodec
         {
             Property(json, "hasCoverage", true);
         }
+        if (value.HasSurfaceLighting)
+        {
+            Property(json, "hasSurfaceLighting", true);
+        }
         if (value.HasLightEvaluator)
         {
             Property(json, "hasLightEvaluator", true);
@@ -698,7 +707,7 @@ static class ShaderContractCodec
     private static ShaderSurfaceDescriptor ReadSurface(object? value, string path)
     {
         Dictionary<string, object?> item = AsObject(value, path);
-        CheckFields(item, "assetId", "name", "programIds", "family", "passes", "hasEvaluator", "maxDisplacement", "hasCoverage", "hasLightEvaluator", "layoutVersion", "parameters", "usesCustom0Texture");
+        CheckFields(item, "assetId", "name", "programIds", "family", "passes", "hasEvaluator", "maxDisplacement", "hasCoverage", "hasLightEvaluator", "hasSurfaceLighting", "layoutVersion", "parameters", "usesCustom0Texture");
         return new ShaderSurfaceDescriptor(
             AsString(Required(item, "assetId"), path + ".assetId"),
             AsString(Required(item, "name"), path + ".name"),
@@ -717,7 +726,8 @@ static class ShaderContractCodec
                     .Select((parameter, index) => ReadSurfaceParameter(parameter, path + ".parameters[" + index + "]"))
                     .ToArray()
                 : Array.Empty<ShaderSurfaceParameterDescriptor>(),
-            item.TryGetValue("usesCustom0Texture", out object? custom0) && AsBool(custom0, path + ".usesCustom0Texture"));
+            item.TryGetValue("usesCustom0Texture", out object? custom0) && AsBool(custom0, path + ".usesCustom0Texture"),
+            item.TryGetValue("hasSurfaceLighting", out object? lighting) && AsBool(lighting, path + ".hasSurfaceLighting"));
     }
 
     private static void WriteSurfaceParameter(StringBuilder json, ShaderSurfaceParameterDescriptor value)

@@ -1,5 +1,6 @@
 using Aibou.Shaders;
 using static Aibou.Rendering.Shaders.Modules.BindingsModule;
+using static Aibou.Rendering.Shaders.Modules.Lighting.LocalLightsModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.MToonModule;
 using static Aibou.Rendering.Shaders.Modules.Lighting.PbrModule;
 using static Aibou.Rendering.Shaders.Modules.SurfaceModule;
@@ -15,6 +16,10 @@ namespace Aibou.Rendering.Shaders.Passes;
 [ShaderModule]
 internal static partial class ForwardShadingModule
 {
+    [ShaderExtern("EvaluateSurfaceLighting", "EvaluateSurfaceLighting")]
+    internal static Float3 EvaluateSurfaceLighting(SurfaceOutput s, SurfaceInput i, Float3 v, Float3 l,
+        Float3 color, float shadow, Float3 ambient, Float3 localLights) => default;
+
     /// <summary>
     /// Builds the surface input of a scene fragment, flipping the normal of back faces in the <c>AIBOU_DOUBLE_SIDED</c>
     /// permutation.
@@ -75,7 +80,14 @@ internal static partial class ForwardShadingModule
     /// <param name="indirectColor">When this method returns, contains the indirect radiance.</param>
     internal static void ShadeSurface(SurfaceOutput s, SurfaceInput si, Float3 v, Float3 l, float shadowFactor, out Float3 directColor, out Float3 indirectColor)
     {
-        if (ShaderDefines.IsDefined("AIBOU_SHADING_UNLIT"))
+        if (ShaderDefines.IsDefined("AIBOU_SURFACE_LIGHTING"))
+        {
+            Float3 ambient = EvaluateReceiverIrradiance(si.WorldPos, s.Normal, si.TexCoord1, si.ObjectIndex);
+            Float3 local = EvaluateLocalLights(si.WorldPos, s.Normal, v, s.BaseColor, s.Metallic, s.Roughness, si.ObjectIndex);
+            directColor = EvaluateSurfaceLighting(s, si, v, l, frameConst.LightColor.xyz * frameConst.LightColor.w, shadowFactor, ambient, local);
+            indirectColor = new Float3(0.0f);
+        }
+        else if (ShaderDefines.IsDefined("AIBOU_SHADING_UNLIT"))
         {
             directColor = s.BaseColor + s.Emissive;
             indirectColor = new Float3(0.0f);

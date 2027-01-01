@@ -181,6 +181,7 @@ public sealed partial class MaterialRegistry
             current.MaxDisplacement != replacement.Descriptor.MaxDisplacement ||
             current.HasCoverage != replacement.Descriptor.HasCoverage ||
             current.HasLightEvaluator != replacement.Descriptor.HasLightEvaluator ||
+            current.HasSurfaceLighting != replacement.Descriptor.HasSurfaceLighting ||
             descriptor.UsesCustom0Texture != replacement.Descriptor.UsesCustom0Texture)
         {
             error = "AIBOU_SURFACE_PROVIDER_INCOMPATIBLE: evaluator, displacement, coverage, or light-provider flags changed.";

@@ -59,7 +59,10 @@ internal static partial class ForwardMainShader
             {
                 if (!ShaderDefines.IsDefined("AIBOU_LIGHT_EVALUATOR"))
                 {
-                    deferredStandardPbr = true;
+                    if (!ShaderDefines.IsDefined("AIBOU_SURFACE_LIGHTING"))
+                    {
+                        deferredStandardPbr = true;
+                    }
                 }
             }
         }

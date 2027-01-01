@@ -2,6 +2,23 @@ using Aibou.Shaders;
 
 namespace Aibou.IntegrationTests;
 
+[AibouShader("SurfaceLightingCook")]
+[ShaderSurface("SurfaceLightingCook", ShaderSurfaceFamily.Standard)]
+internal static partial class SurfaceLightingCookShader
+{
+    [SurfaceEvaluator]
+    internal static SurfaceValues Evaluate(SurfaceValues input)
+    {
+        SurfaceValues result = input;
+        result.BaseColor = SurfaceResources.SampleCustom0(input.TexCoord).xyz * input.VertexColor.xyz;
+        return result;
+    }
+
+    [SurfaceLighting]
+    internal static Float3 Light(SurfaceValues s, LightValues lights) =>
+        s.BaseColor * lights.Shadow + lights.LocalLights;
+}
+
 [AibouShader("LightEvaluatorCook")]
 [ShaderSurface("LightEvaluator", ShaderSurfaceFamily.Standard)]
 internal static partial class LightEvaluatorCookShader

@@ -1877,6 +1877,7 @@ public sealed class ContentCookerTests : IDisposable
         foreach ((GeneratedShaderModule Module, ShaderSurfaceReference Surface, bool HasLightEvaluator) fixture in new[]
         {
             (SurfaceHooksCookShader.Module, SurfaceHooksCookShader.Surface, false),
+            (SurfaceLightingCookShader.Module, SurfaceLightingCookShader.Surface, false),
             (CombinedLightEvaluatorCookShader.Module, CombinedLightEvaluatorCookShader.Surface, true)
         })
         {
@@ -1899,6 +1900,10 @@ public sealed class ContentCookerTests : IDisposable
                     if (!wgsl && fixture.HasLightEvaluator)
                     {
                         Assert.Contains("AIBOU_LIGHT_EVALUATOR", request.Defines!.Keys);
+                    }
+                    if (fixture.Surface == SurfaceLightingCookShader.Surface)
+                    {
+                        Assert.Contains("return Light(authored, lights)", request.Source);
                     }
                 }
             }

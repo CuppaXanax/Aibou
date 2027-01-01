@@ -6,6 +6,15 @@ public struct SurfaceValues
     /// <summary>Primary mesh UV. Changes to this input are not written back.</summary>
     public Float2 TexCoord;
 
+    /// <summary>Secondary mesh UV.</summary>
+    public Float2 TexCoord1;
+
+    /// <summary>Interpolated vertex color, including alpha.</summary>
+    public Float4 VertexColor;
+
+    /// <summary>World-space position after deformation and skinning.</summary>
+    public Float3 WorldPosition;
+
     /// <summary>Object-space mesh position before morphing and vertex modification.</summary>
     public Float3 RestPosition;
 

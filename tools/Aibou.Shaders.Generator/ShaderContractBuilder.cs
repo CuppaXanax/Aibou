@@ -36,6 +36,7 @@ namespace Aibou.Shaders.Generator
             float maxDisplacement = 0.0f,
             bool hasCoverage = false,
             bool hasLightEvaluator = false,
+            bool hasSurfaceLighting = false,
             bool usesCustom0Texture = false)
         {
             string contractLogicalName = sourceModule
@@ -224,7 +225,7 @@ namespace Aibou.Shaders.Generator
                 entryDescriptors,
                 context,
                 ref canEmit);
-            if ((hasEvaluator || maxDisplacement > 0.0f || hasCoverage || hasLightEvaluator) &&
+            if ((hasEvaluator || maxDisplacement > 0.0f || hasCoverage || hasLightEvaluator || hasSurfaceLighting) &&
                 (surfaces.Count != 1 || surfaces[0].Family != (int)ShaderSurfaceFamily.Standard ||
                 surfaces[0].Passes.Count != 0 || programs.Count != 0))
             {
@@ -237,6 +238,7 @@ namespace Aibou.Shaders.Generator
                 maxDisplacement = 0.0f;
                 hasCoverage = false;
                 hasLightEvaluator = false;
+                hasSurfaceLighting = false;
             }
 
             var surfaceDescriptors = surfaces.Select(surface => new ShaderSurfaceDescriptor(
@@ -252,7 +254,7 @@ namespace Aibou.Shaders.Generator
                 surface.Parameters.Items.Select(parameter => new ShaderSurfaceParameterDescriptor(
                     parameter.Name, parameter.Row, parameter.IsVector,
                     parameter.X, parameter.Y, parameter.Z, parameter.W)).ToArray(),
-                usesCustom0Texture)).ToArray();
+                usesCustom0Texture, hasSurfaceLighting)).ToArray();
 
             foreach (AttributeData attribute in type.GetAttributes())
             {
