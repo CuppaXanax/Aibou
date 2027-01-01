@@ -1,6 +1,7 @@
 // Surface nets and gradient correction adapted from Anime Pilot models/form.ts (MIT).
 using System.Numerics;
 using Aibou.Content.Assets;
+using Aibou.Content.Cooking;
 
 namespace Aibou.Modeling;
 
@@ -62,8 +63,7 @@ public static class Solids
         int[] ids = new int[d.Length];
         Array.Fill(ids, -1);
         int[] corner = [0, 1, nx, nx + 1, slab, slab + 1, slab + nx, slab + nx + 1];
-        ParallelOptions options = new() { MaxDegreeOfParallelism = workers };
-        Parallel.For(0, nz, options, k =>
+        ModelWork.For(nz, workers, k =>
         {
             for (int j = 0; j < ny; j++)
             {
@@ -74,7 +74,7 @@ public static class Solids
             }
         });
         List<(int Cell, AibouVertex Vertex)>[] slices = new List<(int, AibouVertex)>[nz - 1];
-        Parallel.For(0, nz - 1, options, k =>
+        ModelWork.For(nz - 1, workers, k =>
         {
             List<(int, AibouVertex)> slice = [];
             slices[k] = slice;

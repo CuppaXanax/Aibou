@@ -169,9 +169,9 @@ public sealed class GltfSceneBuilder
         }
     }
 
-    private static JsonObject EncodeMesh(AibouMesh mesh, BinaryWriter writer, JsonArray views, JsonArray accessors)
+    internal static JsonObject EncodeMesh(AibouMesh mesh, BinaryWriter writer, JsonArray views, JsonArray accessors, bool skinned = false)
     {
-        if (mesh.MorphTargets.Length > 0 || mesh.HeadBoneIndex >= 0)
+        if (!skinned && (mesh.MorphTargets.Length > 0 || mesh.HeadBoneIndex >= 0))
         {
             throw new NotSupportedException($"Mesh '{mesh.Name}' must be rigid. Bake a static pose first.");
         }
@@ -193,8 +193,8 @@ public sealed class GltfSceneBuilder
         for (int i = 0; i < vertices.Length; ++i)
         {
             ref readonly AibouVertex v = ref vertices[i];
-            if (v.BoneIndex0 != 0 || v.BoneIndex1 != 0 || v.BoneIndex2 != 0 || v.BoneIndex3 != 0 ||
-                (v.BoneWeights != Vector4.Zero && v.BoneWeights != Vector4.UnitX))
+            if (!skinned && (v.BoneIndex0 != 0 || v.BoneIndex1 != 0 || v.BoneIndex2 != 0 || v.BoneIndex3 != 0 ||
+                (v.BoneWeights != Vector4.Zero && v.BoneWeights != Vector4.UnitX)))
             {
                 throw new NotSupportedException($"Mesh '{mesh.Name}' vertex {i} has skin weights. Bake a static pose first.");
             }

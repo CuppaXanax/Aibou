@@ -21,6 +21,7 @@ using Aibou.Levels;
 using Aibou.Levels.Prefabs;
 using Aibou.Levels.Streaming;
 using Aibou.Rendering;
+using Aibou.Rendering.Anime;
 using Aibou.Rendering.Materials;
 using Aibou.Rendering.Shaders;
 using Aibou.RHI;
@@ -41,6 +42,79 @@ public sealed class ContentCookerTests : IDisposable
     private string Output => Path.Combine(_root, "build");
     private string Package => Path.Combine(Output, "package");
     private string Pak => Path.Combine(Package, "shared.pak");
+
+    public static AnimeCharacter TriangleCharacter() => new(
+        new AibouMesh
+        {
+            Name = "Triangle", Indices = [0, 1, 2], Lods = [new() { IndexCount = 3 }],
+            Vertices = [Vertex(Vector3.Zero), Vertex(Vector3.UnitX), Vertex(Vector3.UnitY)],
+            MorphTargets = [new() { Name = "Lift", PositionDeltas = [default, default, Vector3.UnitY] }]
+        },
+        new AibouSkeleton
+        {
+            HeadBoneIndex = 1, Joints = [new() { Name = "Hips" }, new() { Name = "Head", ParentIndex = 0 }]
+        },
+        new AibouTexture { Width = 1, Height = 1, RgbaPixels = [0, 1, 2, 3] },
+        Vector4.UnitX, Vector3.UnitY, Vector3.UnitZ)
+    {
+        Springs = [new() { JointIndex = 0, Stiffness = 13, BoneLength = 1 }]
+    };
+
+    private static AibouVertex Vertex(Vector3 p) => new() { Position = p, Normal = Vector3.UnitZ, BoneWeights = Vector4.UnitX };
+
+    public static AnimeCharacter BrokenCharacter() => throw new InvalidOperationException("Missing collar");
+
+    [Fact]
+    public async Task CharacterBuilder_CachesByFingerprintAndNamesFailures()
+    {
+        Task<CookBuildResult> Cook(byte revision, string method) => ContentCooker.BuildWithDiagnosticsAsync(
+            Source, Output, "windows", new AssetCookingPipeline().Register(new CharacterCooker(
+                Path.Combine(AppContext.BaseDirectory, "Aibou.IntegrationTests.dll"), "Test",
+                $"{typeof(ContentCookerTests).FullName}:{method}", [revision], Output, CookJobs.Serial)));
+        await Cook(1, nameof(TriangleCharacter));
+        byte[] initial = File.ReadAllBytes(Pak);
+        Assert.Equal(1, (await Cook(1, nameof(BrokenCharacter))).Reused);
+        Assert.Equal(1, (await Cook(2, nameof(TriangleCharacter))).Cooked);
+        Assert.Equal(initial, File.ReadAllBytes(Pak));
+        using (var packages = new MultiPakContentProvider(Package, PakCompressionCodecs.CreateRegistry()))
+        {
+            var model = await new CharacterAsset("Models/Test.aibouchar").LoadAsync(packages);
+            Assert.Equal(3u, Assert.Single(model.Mesh.Lods).IndexCount);
+            Assert.Equal("Lift", Assert.Single(model.Mesh.MorphTargets).Name);
+            Assert.Equal(13f, Assert.Single(model.Springs).Stiffness);
+            Assert.Equal(1, model.Skeleton.HeadBoneIndex);
+            Assert.Equal(TriangleCharacter().Atlas.RgbaPixels, model.Atlas.RgbaPixels);
+            Assert.Equal(Vector3.UnitZ, model.ClothShade);
+        }
+        AssetCookException error = await Assert.ThrowsAsync<AssetCookException>(() => Cook(3, nameof(BrokenCharacter)));
+        Assert.Contains("Test", error.Message);
+        Assert.Contains("Missing collar", error.Message);
+    }
+
+    [Fact]
+    public async Task CharacterExport_ReimportsSkinMorphAndAvatarBindings()
+    {
+        CharacterExport.Write(TriangleCharacter(), new CharacterModelAttribute("Test")
+        {
+            Glb = true, Vrm = true, Author = "Studio", License = "https://example.org/license"
+        }, Output);
+        foreach (string suffix in new[] { ".glb", ".vrm" })
+        {
+            string path = Path.Combine(Output, "Test" + suffix);
+            using var file = File.OpenRead(path);
+            IAssetImporter importer = suffix == ".glb" ? new GltfAssetImporter() : new VrmAssetImporter();
+            var imported = await importer.ImportModelAsync(path, file);
+            Assert.Equal(2, imported.Skeleton!.Joints.Length);
+            Assert.Single(Assert.Single(imported.Meshes).MorphTargets);
+            if (suffix == ".vrm")
+            {
+                Assert.Equal("Studio", Assert.Single(imported.Avatar.Metadata.Authors));
+                Assert.Equal("Lift", Assert.Single(imported.Avatar.Expressions).Name);
+                Assert.Single(imported.Avatar.Springs);
+                Assert.Equal("hips", imported.Skeleton.Joints[0].HumanoidBoneName, ignoreCase: true);
+            }
+        }
+    }
 
     // Packaging tests cook the desktop layout without the default shader archive, which needs DXC.
     private static AssetCookingPipeline PackagingPipeline() =>

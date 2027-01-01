@@ -56,3 +56,22 @@ Aibou.Rendering.Anime.AnimePose.Spread = 4 -> Aibou.Rendering.Anime.AnimePose
 Aibou.Rendering.Anime.AnimePose.Walk = 1 -> Aibou.Rendering.Anime.AnimePose
 Aibou.Rendering.Anime.AnimePose.Wave = 2 -> Aibou.Rendering.Anime.AnimePose
 static Aibou.Rendering.Anime.AnimeCharacter.QuarterWeight(float side) -> float
+Aibou.Rendering.Anime.CharacterAsset
+Aibou.Rendering.Anime.CharacterAsset.CharacterAsset() -> void
+Aibou.Rendering.Anime.CharacterAsset.CharacterAsset(string! Path) -> void
+Aibou.Rendering.Anime.CharacterAsset.Path.get -> string!
+Aibou.Rendering.Anime.CharacterAsset.Path.init -> void
+Aibou.Rendering.Anime.CharacterAsset.LoadAsync(Aibou.Content.IContentProvider! provider, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Aibou.Rendering.Anime.AnimeCharacter!>!
+static Aibou.Rendering.Anime.CharacterAsset.Write(System.IO.Stream! stream, Aibou.Rendering.Anime.AnimeCharacter! character) -> void
+static Aibou.Rendering.Anime.CharacterAsset.Read(System.IO.Stream! stream) -> Aibou.Rendering.Anime.AnimeCharacter!
+Aibou.Rendering.Anime.CharacterModelAttribute
+Aibou.Rendering.Anime.CharacterModelAttribute.CharacterModelAttribute(string! name) -> void
+Aibou.Rendering.Anime.CharacterModelAttribute.Name.get -> string!
+Aibou.Rendering.Anime.CharacterModelAttribute.Glb.get -> bool
+Aibou.Rendering.Anime.CharacterModelAttribute.Glb.init -> void
+Aibou.Rendering.Anime.CharacterModelAttribute.Vrm.get -> bool
+Aibou.Rendering.Anime.CharacterModelAttribute.Vrm.init -> void
+Aibou.Rendering.Anime.CharacterModelAttribute.Author.get -> string?
+Aibou.Rendering.Anime.CharacterModelAttribute.Author.init -> void
+Aibou.Rendering.Anime.CharacterModelAttribute.License.get -> string?
+Aibou.Rendering.Anime.CharacterModelAttribute.License.init -> void

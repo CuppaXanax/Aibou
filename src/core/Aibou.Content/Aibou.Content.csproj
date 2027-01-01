@@ -5,6 +5,9 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="StbImageSharp" Version="2.30.15" />
+    <InternalsVisibleTo Include="Aibou.Cooker" />
+    <InternalsVisibleTo Include="Aibou.Modeling" />
+    <InternalsVisibleTo Include="Aibou.Modeling.HardSurface" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Aibou.ComponentModel\Aibou.ComponentModel.csproj" />

@@ -69,6 +69,7 @@
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Box2D\Aibou.Plugin.Box2D.csproj" />
     <ProjectReference Include="..\..\src\plugins\Aibou.Plugin.Avalonia\Aibou.Plugin.Avalonia.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.Cooker\Aibou.Cooker.csproj" />
+    <ProjectReference Include="..\..\src\graphics\Aibou.Rendering.Anime\Aibou.Rendering.Anime.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\samples\Aibou.Samples.VectorAnimation\GoldenPath.svg" Link="Fixtures\GoldenPath.svg" CopyToOutputDirectory="PreserveNewest" />

@@ -22,3 +22,5 @@ AIBOU098 | Aibou.Shaders | Error | Shader surface composition is invalid
 AIBOU099 | Aibou.Shaders | Error | Runtime-only shader graph registration
 AIBOU100 | Aibou.Shaders | Error | Invalid material declaration
 AIBOU101 | Aibou.Shaders | Error | Unsupported material field
+AIBOUM001 | Aibou.Models | Error | Invalid character model
+AIBOUM002 | Aibou.Models | Error | Duplicate character model

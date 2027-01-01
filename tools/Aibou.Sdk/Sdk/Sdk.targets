@@ -50,9 +50,17 @@
           Condition="'$(NoBuild)' != 'true'"
           DependsOnTargets="Compile" />
 
+  <!-- Build-only project outputs: visible to Roslyn under a non-global alias, never copy-local. -->
+  <Target Name="AibouReferenceModels" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences"
+          Condition="'@(AibouModelAssembly)' != ''">
+    <ItemGroup>
+      <ReferencePathWithRefAssemblies Include="@(AibouModelAssembly)" Aliases="AibouModels" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="AibouCookForBuild"
           BeforeTargets="CopyFilesToOutputDirectory;ComputeFilesToPublish"
-          Condition="'$(DesignTimeBuild)' != 'true' and !('$(AibouCookTarget)' == 'windows' and '$(OS)' != 'Windows_NT' and '$(_IsPublishing)' != 'true') and (Exists('$(AibouContentRoot)') or '$(AibouPackagedProject)' == '$(MSBuildProjectName)')"
+          Condition="'$(DesignTimeBuild)' != 'true' and !('$(AibouCookTarget)' == 'windows' and '$(OS)' != 'Windows_NT' and '$(_IsPublishing)' != 'true') and (Exists('$(AibouContentRoot)') or '@(AibouModelAssembly)' != '' or '$(AibouPackagedProject)' == '$(MSBuildProjectName)')"
           DependsOnTargets="AibouCookContent" />
 
   <Target Name="AibouEnsureCookOutput"
@@ -85,6 +93,8 @@
     </PropertyGroup>
     <ItemGroup>
       <_AibouShaderAssembly Include="@(IntermediateAssembly)" />
+      <_AibouShaderAssembly Include="@(AibouModelAssembly)" />
+      <_AibouCookHashInput Include="%(AibouModelAssembly.RootDir)%(AibouModelAssembly.Directory)*.dll" Condition="'@(AibouModelAssembly)' != ''" />
       <_AibouShaderAssembly Include="@(ReferenceCopyLocalPaths)"
                             Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll' and '%(ReferenceCopyLocalPaths.AssetType)' != 'native' and '%(ReferenceCopyLocalPaths.Culture)' == ''" />
       <_AibouDxcCompilerInput Include="$(AibouDxcExecutable)" Condition="Exists('$(AibouDxcExecutable)')" />
@@ -140,7 +150,7 @@
 
   <Target Name="AibouCopyCookedContentToBuild"
           AfterTargets="Build"
-          Condition="Exists('$(AibouCookOutput)\package') and '$(DesignTimeBuild)' != 'true' and (Exists('$(AibouContentRoot)') or '$(AibouPackagedProject)' == '$(MSBuildProjectName)')">
+          Condition="Exists('$(AibouCookOutput)\package') and '$(DesignTimeBuild)' != 'true' and (Exists('$(AibouContentRoot)') or '@(AibouModelAssembly)' != '' or '$(AibouPackagedProject)' == '$(MSBuildProjectName)')">
     <ItemGroup>
       <_AibouCookedFile Include="$(AibouCookOutput)\package\**\*" />
     </ItemGroup>

@@ -124,6 +124,8 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Characters/Pilot/Pilot.csproj" />
+    <Project Path="samples/Characters/Pilot.Models/Pilot.Models.csproj" />
+    <Project Path="samples/Characters/Pilot.Game/Pilot.Game.csproj" />
     <Project Path="samples/Aibou.Samples.Cartoon/Aibou.Samples.Cartoon.csproj" />
     <Project Path="samples/Aibou.Samples.Cinematics/Aibou.Samples.Cinematics.csproj" />
     <Project Path="samples/Aibou.Samples.MotionCapture/Aibou.Samples.MotionCapture.csproj" />

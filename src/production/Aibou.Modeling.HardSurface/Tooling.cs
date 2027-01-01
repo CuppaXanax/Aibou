@@ -1,5 +1,6 @@
 using System.Numerics;
 using Aibou.Content.Assets;
+using Aibou.Content.Cooking;
 using static Aibou.Modeling.Forms;
 
 namespace Aibou.Modeling.HardSurface;
@@ -342,7 +343,7 @@ public static class Tooling
     public static AibouMesh[] Batch(Func<AibouMesh>[] jobs, int workers = -1)
     {
         AibouMesh[] result = new AibouMesh[jobs.Length];
-        Parallel.For(0, jobs.Length, new ParallelOptions { MaxDegreeOfParallelism = workers }, i => result[i] = jobs[i]());
+        ModelWork.For(jobs.Length, workers, i => result[i] = jobs[i]());
         return result;
     }
 }
