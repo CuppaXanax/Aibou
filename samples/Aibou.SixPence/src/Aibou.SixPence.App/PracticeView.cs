@@ -9,6 +9,29 @@ public sealed partial class Game
     const float LaneLeft = 46, LaneWidth = 44, LaneTop = 130, HitLine = 384, Ahead = 3;
     static ReadOnlySpan<KeyCode> PracticeKeys => [KeyCode.Home, KeyCode.End, KeyCode.None, KeyCode.None, KeyCode.Tab, KeyCode.None, KeyCode.None, KeyCode.Enter, KeyCode.None];
     bool? external;
+    int freeRoot = 48;
+
+    public void TogglePractice()
+    {
+        if (lesson == null)
+        {
+            return;
+        }
+
+        if (Live.Practice == null)
+        {
+            freeRoot = root;
+            external = null;
+            Live.Practice = lesson;
+        }
+        else
+        {
+            Live.Practice = null;
+            root = freeRoot;
+        }
+        // Sent after the switch, so notes held across it end cleanly in the new mode.
+        Live.Keys.Send(0);
+    }
 
     void UpdatePractice(Practice practice, IInputState input, bool focus, Vector2 p, bool tap)
     {
@@ -22,7 +45,7 @@ public sealed partial class Game
         for (int i = 0; i < 9; i++)
         {
             bool click = tap && p.Y is >= 446 and < 480 && p.X >= 36 + i * 135 && p.X < 164 + i * 135;
-            if (!click && !(focus && PracticeKeys[i] != KeyCode.None && input.WasKeyPressed(PracticeKeys[i])))
+            if (!click && !(focus && PracticeKeys[i] != KeyCode.None && input.WasKeyPressed(PracticeKeys[i]) && !input.IsKeyDown(KeyCode.Shift)))
             {
                 continue;
             }

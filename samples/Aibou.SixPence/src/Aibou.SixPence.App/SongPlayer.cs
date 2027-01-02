@@ -17,6 +17,11 @@ static class SongPlayer
                     Thread.Sleep(Math.Clamp((int)(wait * 1000), 1, 50));
                 }
 
+                if (live.Practice != null)
+                {
+                    break;
+                }
+
                 live.Song.Send(e.Message);
             }
             live.Song.Send(0x007bb0);

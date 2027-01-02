@@ -5,7 +5,7 @@ using Aibou.Rendering.Passes;
 
 namespace SixPence;
 
-public sealed partial class Game(Performance live)
+public sealed partial class Game(Performance live, Practice? lesson = null)
 {
     public Performance Live { get; } = live;
     readonly Rig rig = live.Rig;
@@ -55,6 +55,11 @@ public sealed partial class Game(Performance live)
         bool click = focus && input.IsMouseButtonDown(MouseButton.Left);
         bool tap = click && !clicking;
         clicking = click;
+        if ((Tap(KeyCode.Tab) && Down(KeyCode.Shift)) || (tap && p.X is >= 738 and < 854 && p.Y is >= 28 and < 72))
+        {
+            TogglePractice();
+        }
+
         var practice = Live.Practice;
         if (practice != null)
         {
@@ -62,9 +67,9 @@ public sealed partial class Game(Performance live)
         }
 
         bool keyClick = practice == null && tap && p.Y is >= 135 and < 176;
-        if ((practice == null && Tap(KeyCode.Tab)) || (keyClick && p.X is >= 218 and < 379))
+        if ((practice == null && Tap(KeyCode.Tab) && !Down(KeyCode.Shift)) || (keyClick && p.X is >= 218 and < 379))
         {
-            bool previous = Tap(KeyCode.Tab) ? Down(KeyCode.Shift) : p.X < 264;
+            bool previous = !Tap(KeyCode.Tab) && p.X < 264;
             rig.Tonic = (rig.Tonic + (previous ? 11 : 1)) % 12;
         }
         if ((practice == null && Tap(KeyCode.Enter)) || (keyClick && p.X is >= 389 and < 540))
@@ -265,6 +270,9 @@ public sealed partial class Game(Performance live)
         Label(61, 30, "SIXPENCE", Text, 4.25f);
         Label(462, 31, "SIX STRINGS / 24 IN", Gold, 1.55f);
         Label(462, 54, "STIFF STRING MODEL     01", Muted, 1.25f);
+        Rect(738, 28, 116, 44, lesson == null ? Panel : Edge);
+        Label(746, 35, Live.Practice == null ? "PRACTICE" : "GUITAR", lesson == null ? Muted : Gold, 1.5f);
+        Label(746, 55, lesson == null ? "NO SONG YET" : "SHIFT TAB", lesson == null ? Muted : Text, 1.15f);
         Label(868, 32, "OUTPUT", Muted);
         for (int i = 0; i < 28; i++)
         {
@@ -287,7 +295,7 @@ public sealed partial class Game(Performance live)
             Label(284, 148, Name(rig.Tonic), Mint, 2);
             Label(348, 148, "+", Muted, 2);
             Label(425, 148, rig.Minor ? "MINOR" : "MAJOR", Mint, 2);
-            Label(224, 186, "SHIFT TAB / TAB", Muted, 1.18f);
+            Label(224, 186, "TAB", Muted, 1.18f);
             Label(441, 186, "ENTER", Muted, 1.18f);
             Label(40, 404, $"ARM   {rig.Arm,+5:0.0}    BEND  {rig.Bend,+5:0.0}    VIB  {rig.Mod * 100:0}%", Gold);
             for (int i = 0; i < 6; i++)

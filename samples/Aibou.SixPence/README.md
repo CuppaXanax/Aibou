@@ -36,7 +36,7 @@ The plugin runs Aibou-style native C#, but does not use Aibou's renderer. The ap
 - Chromatic low to high: `Z S X D C V G B H N J M Q 2 W 3 E R 5 T 6 Y 7 U I 9 O`. Home / End change register by an octave, clamped to guitar range E2–E6. Hold notes to sustain. Overlap by 1–2 semitones on a playable string for a hammer or slur; release the newer key for a pull-off. F9 disables automatic slurs for close chords. String choice favours unoccupied low frets; impossible voicings steal a string. Backspace releases notes; Esc exits.
 - Left / Right bend the newest note ±2 semitones; Up / Down work the common arm; Space adds vibrato.
 - F1–3 enable neck, middle, bridge. F4–6 reverse each. F8 forces MIDI to use the pick slider. Buttons are clickable.
-- F7 stacks a diatonic third and fifth on the lead. Tab / Shift+Tab or click + / − to change tonic; Enter or click the mode to switch major / natural minor. Changes apply to held notes. Chromatic lead notes stay untouched: the backing pair follows the scale degree below unless that puts a second against the lead, then uses the degree above. Both voices drop an octave together if the fifth exceeds E6.
+- F7 stacks a diatonic third and fifth on the lead. Tab or click + / − to change tonic; Enter or click the mode to switch major / natural minor. Changes apply to held notes. Chromatic lead notes stay untouched: the backing pair follows the scale degree below unless that puts a second against the lead, then uses the degree above. Both voices drop an octave together if the fifth exceeds E6.
 - F10 is the long echo: one repeat on the left, a second on the right, the live guitar in the middle. REPEAT (or Delete) sets the gap from 0.3 to 1.2 seconds. Play a phrase, then play a harmony over its repeats. TAPE is the separate short echo.
 - Drag any slider. Keyboard equivalents: A/F pick strength, P cycle pick point, **F11/F12 guitar volume**, K/L drive, 0 cycle speaker return, 1 cycle tape send, 4/8 output level. Roll GUITAR down to clean up the amp; LEVEL is after the effects and won't change the drive. Try 25–33% on bridge + middle for cleaner chords, 75–100% for sustain.
 
@@ -54,6 +54,8 @@ Lists the tracks, then plays one guitar part, chosen by name unless `--track` is
 ```powershell
 dotnet run --project src\Aibou.SixPence.App -c Release -- --song song.mid --practice
 ```
+
+The app opens as a normal guitar. Press **Shift+Tab**, or click PRACTICE at the top, to switch to practice and back. It remembers the last song you opened, so later you can start it with no options at all. Leave out `--practice` and the song plays when the app opens, until you switch.
 
 Learn a guitar part from a MIDI file one short phrase at a time, on a loop. Notes fall onto a 27-key keyboard. Gold notes are yours, mint is the one to play next, and the guitar plays the thin grey ones for you.
 

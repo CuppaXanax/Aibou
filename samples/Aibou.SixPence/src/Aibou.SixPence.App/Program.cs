@@ -67,13 +67,15 @@ try
         }
 
         var track = midiFile.Pick(number);
-        Console.WriteLine($"{(practise ? "Practising" : "Playing")} track {track.Number}: {track.Name}");
+        Console.WriteLine($"{(practise ? "Ready to practise" : "Playing")} track {track.Number}: {track.Name}");
         song = Song.Arrange(track);
         if (Option("--wav") is string output)
         {
             SongPlayer.Render(song, output, pickups ?? 6, guitarVolume / 100f, repeat);
             return 0;
         }
+
+        PracticeLog.Remember(path, track.Number);
     }
 }
 catch (Exception e) when (e is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException)
@@ -109,19 +111,20 @@ if (pickups is int chosen)
     audio.Live.Rig.Switches = chosen;
 }
 
-PracticeLog? log = null;
-if (song != null && practise)
-{
-    var practice = new Practice(song);
-    log = new(practice);
-    audio.Live.Practice = practice;
-}
-else if (song != null)
+var lesson = song ?? PracticeLog.Recall();
+var practice = lesson == null ? null : new Practice(lesson);
+var log = practice == null ? null : new PracticeLog(practice);
+if (song != null && !practise)
 {
     SongPlayer.Play(audio.Live, song);
 }
 
-var game = new Game(audio.Live);
+var game = new Game(audio.Live, practice);
+if (smoke && practise)
+{
+    game.TogglePractice();
+}
+
 builder.HostBuilder.AddContentSystem(o => o.ContentRoot = AppContext.BaseDirectory)
     .UseWindowsPlatform(o => { o.Title = "SixPence"; o.Width = 1280; o.Height = 800; })
     .UseD3D12RHI()
