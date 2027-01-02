@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net11.0-browser</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsAotCompatible>false</IsAotCompatible>
+    <PublishTrimmed>false</PublishTrimmed>
+    <WasmBuildNative>true</WasmBuildNative>
+    <BrowserHost>$(NuGetPackageRoot)avalonia.browser\12.2.2</BrowserHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shared\Aibou.ShaderToy.csproj" />
+    <ProjectReference Include="..\..\..\src\graphics\Aibou.Rhi.WebGpu\Aibou.RHI.WebGpu.csproj" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="[14.2.1.200]" />
+    <PackageDownload Include="Avalonia.Browser" Version="[12.2.2]" />
+    <Reference Include="Avalonia.Browser" HintPath="$(BrowserHost)\lib\net11.0-browser1.0\Avalonia.Browser.dll" />
+  </ItemGroup>
+  <Import Project="$(BrowserHost)\build\Avalonia.Browser.targets" Condition="Exists('$(BrowserHost)\build\Avalonia.Browser.targets')" />
+</Project>

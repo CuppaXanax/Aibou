@@ -23,6 +23,34 @@ namespace Aibou.UnitTests;
 public sealed class AssemblyLayeringGuardrailTests
 {
     [Fact]
+    public void ShaderToy_IsolatesUnstableRendererAndPlatformHeads()
+    {
+        string tools = Path.Combine(FindRepoRoot(), "tools");
+        string toy = Path.Combine(tools, "Aibou.ShaderToy");
+        Check(Path.Combine(tools, "Aibou.Avalonia.Rhi"), "Aibou.Avalonia.Rhi", true,
+            "Aibou.Drawing.Gpu", "Avalonia", "Avalonia.HarfBuzz", "HarfBuzzSharp");
+        Check(Path.Combine(toy, "Shared"), "Aibou.ShaderToy", false,
+            "Aibou.Avalonia.Rhi", "Aibou.Shaders.Generator", "Avalonia.Fonts.Inter", "Avalonia.Themes.Fluent", "Avalonia.AvaloniaEdit");
+        Check(Path.Combine(toy, "Windows"), "Aibou.ShaderToy.Windows", false,
+            "Aibou.ShaderToy", "Aibou.RHI.D3D12", "Aibou.RHI.Vulkan", "Avalonia.Win32");
+        Check(Path.Combine(toy, "Linux"), "Aibou.ShaderToy.Linux", false,
+            "Aibou.ShaderToy", "Aibou.RHI.Vulkan", "Avalonia.X11", "Avalonia.FreeDesktop.AtSpi", "Avalonia.FreeDesktop",
+            "HarfBuzzSharp.NativeAssets.Linux");
+        Check(Path.Combine(toy, "Web"), "Aibou.ShaderToy.Web", false,
+            "Aibou.ShaderToy", "Aibou.RHI.WebGpu", "Avalonia.Browser", "HarfBuzzSharp.NativeAssets.WebAssembly");
+
+        static void Check(string folder, string name, bool unstable, params string[] expected)
+        {
+            string path = Path.Combine(folder, name + ".csproj");
+            var project = XDocument.Load(path);
+            var references = SampleDependencies(path);
+            references.UnionWith(project.Descendants("Reference").Select(item => item.Attribute("Include")!.Value));
+            Assert.Equal(expected.Order(StringComparer.Ordinal), references.Order(StringComparer.Ordinal));
+            Assert.Equal(unstable, project.Descendants("AvaloniaAccessUnstablePrivateApis").Any(item => item.Value == "true"));
+        }
+    }
+
+    [Fact]
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The test intentionally inspects compiled assembly types; test assemblies are not trimmed.")]
     public void RenderingContainsNoBackendGraphEmitters_AndAttributesExposeNoBackendPaths()
     {

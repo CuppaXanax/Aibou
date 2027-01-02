@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shared\Aibou.ShaderToy.csproj" />
+    <ProjectReference Include="..\..\..\src\graphics\Aibou.Rhi.Vulkan\Aibou.RHI.Vulkan.csproj" />
+    <!-- Consume the X11 host only. Its package graph normally brings Avalonia.Skia. -->
+    <PackageDownload Include="Avalonia.X11" Version="[12.2.2]" />
+    <Reference Include="Avalonia.X11" HintPath="$(NuGetPackageRoot)avalonia.x11\12.2.2\lib\net10.0\Avalonia.X11.dll" />
+    <PackageReference Include="Avalonia.FreeDesktop.AtSpi" Version="[12.2.2]" />
+    <PackageReference Include="Avalonia.FreeDesktop" Version="[12.2.2]" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="[14.2.1.200]" />
+  </ItemGroup>
+</Project>

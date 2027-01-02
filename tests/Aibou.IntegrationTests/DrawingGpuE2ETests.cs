@@ -4,6 +4,7 @@ using Aibou.Drawing.Gpu;
 using Aibou.Drawing.Software;
 using Aibou.RHI;
 using Aibou.RHI.D3D12;
+using Aibou.RHI.Vulkan;
 using Aibou.Shaders;
 using Xunit;
 
@@ -15,6 +16,37 @@ public sealed class DrawingGpuE2ETests
 {
     private const int ComparisonTolerance = 20;
     private const int TargetSize = 64;
+
+    [Fact]
+    public void SamplingRenderedTexture_ResumesDestinationPassAndPreservesClip()
+    {
+        if (!VulkanTestEnvironment.HasVulkanRuntimeAndSpirvDxc)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip("Vulkan runtime or SPIR-V compiler unavailable.");
+        }
+        using var device = new VulkanRHIDevice(new VulkanRHIOptions { EnableValidation = true });
+        using var drawing = new GpuDrawingDevice(device, new SpirvDxcShaderCompiler());
+        using var source = drawing.CreateTarget(16, 16);
+        using var destination = drawing.CreateTarget(16, 16);
+        device.BeginFrame();
+        using (var canvas = drawing.BeginDraw(source))
+        {
+            canvas.Clear(DrawingColor.Red);
+        }
+        using (var canvas = drawing.BeginDraw(destination))
+        {
+            canvas.Clear(DrawingColor.Blue);
+            canvas.ClipRect(new(4, 4, 8, 8));
+            canvas.DrawImage(source, new(0, 0, 16, 16), new(0, 0, 16, 16));
+        }
+        device.EndFrame();
+        device.WaitIdle();
+        byte[] rgba = new byte[16 * 16 * 4];
+        Assert.True(destination.TryReadPixels(rgba, 16 * 4));
+        Assert.Equal(255, rgba[2]);
+        Assert.Equal(255, rgba[(8 * 16 + 8) * 4]);
+        Assert.Equal(0, device.ValidationErrorCount);
+    }
 
     [Fact]
     public void DeviceReplay_SubmitsWarmedGlyphFramesWithoutAllocating()

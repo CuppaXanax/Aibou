@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AvaloniaAccessUnstablePrivateApis>true</AvaloniaAccessUnstablePrivateApis>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Gpu\Aibou.Drawing.Gpu.csproj" />
+    <PackageReference Include="Avalonia" Version="[12.2.2]" />
+    <PackageReference Include="Avalonia.HarfBuzz" Version="[12.2.2]" />
+    <PackageReference Include="HarfBuzzSharp" Version="[14.2.1.200]" />
+  </ItemGroup>
+</Project>

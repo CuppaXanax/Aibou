@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -eu
+# Only DXC's source and output arguments are paths. Preserve all shader flags and defines.
+args=()
+for arg in "$@"; do
+    case "$arg" in
+        /*.hlsl|/*.spv.tmp) arg=$(wslpath -w "$arg") ;;
+    esac
+    args+=("$arg")
+done
+exec dxc.exe "${args[@]}"

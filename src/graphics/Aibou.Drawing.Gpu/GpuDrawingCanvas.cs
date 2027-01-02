@@ -1123,6 +1123,8 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
                 target.CurrentState, RHIResourceState.ShaderResource)];
             _commands.ResourceBarrier(barriers);
             target.CurrentState = RHIResourceState.ShaderResource;
+            // Barriers can end dynamic rendering. Resume the destination pass with its clip.
+            BindTarget(_target);
         }
     }
 

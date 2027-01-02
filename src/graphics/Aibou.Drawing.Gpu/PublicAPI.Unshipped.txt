@@ -65,6 +65,7 @@ Aibou.Drawing.Gpu.GpuDrawingDevice.MsdfGenerator.set -> void
 Aibou.Drawing.Gpu.GpuDrawingDevice.Dispose() -> void
 Aibou.Drawing.Gpu.GpuDrawingDevice.DrawDisplayList(Aibou.Drawing.IDrawingTarget! target, Aibou.Drawing.DrawingDisplayList! displayList) -> void
 Aibou.Drawing.Gpu.GpuDrawingDevice.GpuDrawingDevice(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler) -> void
+Aibou.Drawing.Gpu.GpuDrawingDevice.GpuDrawingDevice(Aibou.RHI.IRHIDevice! device, Aibou.RHI.IShaderCompiler! compiler, int uploadSlots) -> void
 Aibou.Drawing.Gpu.GpuDrawingDevice.WrapTexture(Aibou.RHI.RHITextureHandle texture, int width, int height, Aibou.Drawing.DrawingPixelFormat format = Aibou.Drawing.DrawingPixelFormat.Rgba8Unorm, Aibou.Drawing.DrawingAlphaMode alphaMode = Aibou.Drawing.DrawingAlphaMode.Premultiplied) -> Aibou.Drawing.Gpu.GpuDrawingTarget!
 Aibou.Drawing.Gpu.GpuDrawingImage
 Aibou.Drawing.Gpu.GpuDrawingImage.AlphaMode.get -> Aibou.Drawing.DrawingAlphaMode

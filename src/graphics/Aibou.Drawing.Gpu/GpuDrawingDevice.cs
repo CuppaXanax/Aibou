@@ -16,8 +16,8 @@ public sealed class GpuDrawingDevice : IDrawingDevice
     private readonly DrawingQuadVertex[] _vertices = new DrawingQuadVertex[MaximumVertices];
     private readonly uint[] _indices = new uint[MaximumIndices];
     private readonly RHITextureHandle _fallbackTexture;
-    private readonly RHIBufferHandle[] _vertexBuffers = new RHIBufferHandle[3];
-    private readonly RHIBufferHandle[] _indexBuffers = new RHIBufferHandle[3];
+    private readonly RHIBufferHandle[] _vertexBuffers;
+    private readonly RHIBufferHandle[] _indexBuffers;
     internal GpuGlyphAtlas GlyphAtlas { get; }
     internal int MsdfGeneratorVersion { get; private set; }
     private Func<IDrawingFontFace, uint, DrawingFontVariations, DrawingGlyphRaster?>? _msdfGenerator;
@@ -27,9 +27,22 @@ public sealed class GpuDrawingDevice : IDrawingDevice
 
     /// <summary>Creates a GPU drawing device backed by the generated fill shader.</summary>
     public GpuDrawingDevice(IRHIDevice device, IShaderCompiler compiler)
+        : this(device, compiler, uploadSlots: 3)
+    {
+    }
+
+    /// <summary>Creates a drawing device with a fixed ring of independent vertex/index upload pairs.</summary>
+    /// <param name="device">Borrowed RHI device.</param>
+    /// <param name="compiler">Borrowed shader compiler.</param>
+    /// <param name="uploadSlots">At least the maximum number of canvases across all in-flight frames.
+    /// Each BeginDraw or DrawDisplayList advances the ring, including multiple draws in one frame.</param>
+    public GpuDrawingDevice(IRHIDevice device, IShaderCompiler compiler, int uploadSlots)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(compiler);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(uploadSlots);
+        _vertexBuffers = new RHIBufferHandle[uploadSlots];
+        _indexBuffers = new RHIBufferHandle[uploadSlots];
         Device = device;
         _compiler = compiler;
         GlyphAtlas = new GpuGlyphAtlas(device);
