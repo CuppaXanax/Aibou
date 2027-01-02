@@ -26,7 +26,7 @@ This builds `artifacts\SixPence.vst3` for x64 and ARM64 hosts and installs it in
 
 Every control is an automatable parameter, shown with the host's own sliders; the plugin has no window. Settings are saved in the project. Pitch bend covers ±2 semitones, the mod wheel adds vibrato, and "all notes off" works. Output is stereo, 32-bit float, at 32 kHz or higher. It adds no latency of its own.
 
-The plugin runs Aibou-style native C#, but does not use Aibou's renderer. The app is the sample that runs the engine itself as native code.
+The plugin runs Aibou-style native C#, but does not use Aibou's renderer. The app is the part that runs the engine itself as native code.
 
 ## App
 `--smoke` plays a quiet harmonized A4 and closes after seven seconds, reporting frames, quads and audio diagnostics. `--audio-check` runs the audio thread alone. `--render` needs neither graphics nor an endpoint. It writes three original six-second, 48 kHz PCM16 stereo phrases: Copper Stairs (neck + middle), Edge of Night (reversed middle + bridge), Three Lanterns (A natural minor, alternating minor/major thirds, B diminished resolving to C, then Am). Each runs the interactive engine sample by sample with a short export fade.
