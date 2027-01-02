@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" Aliases="Translator" />
+    <ProjectReference Include="..\..\..\src\graphics\Aibou.Shaders\Aibou.Shaders.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="[4.14.0]" />
+  </ItemGroup>
+  <!-- Reference images, not runtime assembly files: WASM has no filesystem assembly locations. -->
+  <Target Name="EmbedShaderMetadata" BeforeTargets="PrepareResources" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <EmbeddedResource Include="@(ReferencePath)" Condition="'%(Filename)' == 'System.Runtime' Or '%(Filename)' == 'Aibou.Shaders'">
+        <LogicalName>Metadata.%(Filename).dll</LogicalName>
+        <WithCulture>false</WithCulture>
+        <Type>Non-Resx</Type>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
+</Project>

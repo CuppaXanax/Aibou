@@ -28,9 +28,12 @@ public sealed class AssemblyLayeringGuardrailTests
         string tools = Path.Combine(FindRepoRoot(), "tools");
         string toy = Path.Combine(tools, "Aibou.ShaderToy");
         Check(Path.Combine(tools, "Aibou.Avalonia.Rhi"), "Aibou.Avalonia.Rhi", true,
-            "Aibou.Drawing.Gpu", "Avalonia", "Avalonia.HarfBuzz", "HarfBuzzSharp");
+            "Aibou.Drawing.Gpu", "Avalonia", "Avalonia.HarfBuzz", "HarfBuzzSharp", "StbImageSharp");
+        Check(Path.Combine(toy, "Compiler"), "Aibou.ShaderToy.Compiler", false,
+            "Aibou.Shaders.Generator", "Aibou.Shaders", "Microsoft.CodeAnalysis.CSharp");
         Check(Path.Combine(toy, "Shared"), "Aibou.ShaderToy", false,
-            "Aibou.Avalonia.Rhi", "Aibou.Shaders.Generator", "Avalonia.Fonts.Inter", "Avalonia.Themes.Fluent", "Avalonia.AvaloniaEdit");
+            "Aibou.Avalonia.Rhi", "Aibou.ShaderToy.Compiler", "Avalonia.Fonts.Inter", "Avalonia.Themes.Fluent",
+            "Avalonia.AvaloniaEdit", "Murml.Fonts.JetBrainsMono");
         Check(Path.Combine(toy, "Windows"), "Aibou.ShaderToy.Windows", false,
             "Aibou.ShaderToy", "Aibou.RHI.D3D12", "Aibou.RHI.Vulkan", "Avalonia.Win32");
         Check(Path.Combine(toy, "Linux"), "Aibou.ShaderToy.Linux", false,

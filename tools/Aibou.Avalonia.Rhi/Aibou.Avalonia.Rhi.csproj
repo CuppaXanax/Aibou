@@ -4,6 +4,9 @@
     <IsAotCompatible>false</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Aibou.ShaderToy.Tests" />
+    <Compile Include="..\..\src\graphics\Aibou.Rendering\PngEncoder.cs" Link="PngEncoder.cs" />
+    <PackageReference Include="StbImageSharp" Version="[2.30.15]" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Drawing.Gpu\Aibou.Drawing.Gpu.csproj" />
     <PackageReference Include="Avalonia" Version="[12.2.2]" />
     <PackageReference Include="Avalonia.HarfBuzz" Version="[12.2.2]" />

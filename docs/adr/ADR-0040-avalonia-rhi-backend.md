@@ -38,14 +38,30 @@ shared handle, second swapchain or child window.
 
 Three in-flight frames with up to three canvas submissions each require nine independent upload pairs.
 Image barriers may end a render pass, so Drawing.Gpu rebinds the destination and restores its scissor
-before sampling another drawing target. Resizing waits for GPU retirement before releasing targets.
+before sampling another drawing target. Swapchain changes synchronise with the device. A viewport-only
+resize replaces the texture without waiting; native backends defer resource release against frame fences.
 Canvas backing size changes at the RHI configure boundary, not asynchronously in a DOM observer.
+
+The adapter records isolated opacity groups and draws alpha masks with destination-in blending.
+Rounded, geometry and region clips use the same mask path. Inset and outer shadows use two separable
+Gaussian passes and destination-in/out. Bitmap upload converts straight or premultiplied BGRA/RGBA
+to premultiplied RGBA once. CPU pixels are used for codecs, explicit locks and explicit captures,
+never as a fallback renderer for the viewport. Font selection and glyph outlines use the same
+application-provided TrueType faces for layout, rendering and fallback.
+
+`Aibou.ShaderToy.Compiler` depends on Roslyn and the generator, not on the application or the GPU.
+Its structured output includes the exact generator contract and per-entry artifacts. It embeds
+reference metadata for browser translation, and uses explicit portable asset IDs. The UI owns
+one replaceable pending edit and publishes only the newest revision, after all pipeline creation
+succeeds. Browser validation uses WebGPU's asynchronous pipeline warmup API.
 
 ## Limits
 
-One window, one axis-aligned viewport, rectangular clips, solid brushes, a single bundled face and
-the editor's basic geometry are the current contract. Not a general-purpose replacement for all
-Avalonia drawing features: bitmap codecs, masks, arbitrary clips, shadows, complex pen styles,
-fallback fonts and offscreen Avalonia layers are not implemented. Do not introduce a hidden Skia or
-CPU fallback for them. Full device recreation after loss and broader UI validation remain open.
+One window and one axis-aligned viewport. Keep the live split outside a non-rectangular mask or isolated
+opacity group: those operations are supported within each UI recording, not across the live split.
+The bundled faces do not cover every script. RGBA8888 and BGRA8888 are the native bitmap formats.
+WebGPU does not expose synchronous GPU bitmap readback; the browser viewport PNG command uses async
+buffer mapping instead. Browser device loss reloads the page and restores the tab's document.
+Native loss notifications recreate the device and republish the previous program; injected loss
+after idle does not prove a driver reset can always be recovered.
 See the [runbook](../../tools/Aibou.ShaderToy/README.md).

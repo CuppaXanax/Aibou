@@ -8,13 +8,19 @@ using Avalonia;
 using var display = new XDisplay();
 var compiler = new SpirvDxcShaderCompiler(Environment.GetEnvironmentVariable("AIBOU_DXC_PATH"),
     Path.Combine(AppContext.BaseDirectory, "shaders"));
-using var device = new VulkanRHIDevice(new VulkanRHIOptions
+VulkanRHIDevice CreateDevice() => new(new VulkanRHIOptions
 {
     ShaderCompiler = compiler,
     AdditionalInstanceExtensions = ["VK_KHR_xlib_surface"],
     SurfaceFactory = display.CreateSurface
 });
-using var app = new ToyApp(device, compiler) { VerifyEditor = args.Contains("--verify-editor") };
+using var app = new ToyApp(CreateDevice, compiler)
+{
+    VerifyEditor = args.Contains("--verify-editor"),
+    VerifyLive = args.Contains("--verify-live"),
+    VerifyRecovery = args.Contains("--verify-recovery"),
+    CapturePath = args.SingleOrDefault(static arg => arg.StartsWith("--capture=", StringComparison.Ordinal))?[10..]
+};
 app.Attaching += display.SetWindow;
 return app.Build().UseX11().With(new X11PlatformOptions
 {

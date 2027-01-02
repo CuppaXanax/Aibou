@@ -255,8 +255,10 @@ function executeCommandBytes(bytes: Uint8Array) {
             case 1: { // BeginRenderPass
                 const colorCount = dv.getUint8(pos++);
                 const colorAttachments: GPURenderPassColorAttachment[] = [];
+                let usesSwapChain = false;
                 for (let i = 0; i < colorCount; i++) {
                     const texHandle = dv.getUint32(pos, true); pos += 4;
+                    usesSwapChain ||= texHandle === state.swapChainTextureHandle;
                     const clearFlag = dv.getUint8(pos++);
                     let clearValue = { r: 0, g: 0, b: 0, a: 1 };
                     if (clearFlag !== 0) {
@@ -305,7 +307,7 @@ function executeCommandBytes(bytes: Uint8Array) {
                             depthStencilAttachment.stencilStoreOp = 'store';
                         }
                     }
-                } else if (state.fallbackDepthTexture && colorAttachments.length > 0 && !passUsesExplicitPipeline(dv, pos)) {
+                } else if (state.fallbackDepthTexture && usesSwapChain && !passUsesExplicitPipeline(dv, pos)) {
                     depthStencilAttachment = {
                         view: state.fallbackDepthTexture.createView(),
                         depthClearValue: 1.0,

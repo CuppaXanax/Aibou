@@ -6,10 +6,11 @@ using Avalonia.Threading;
 
 namespace Aibou.Avalonia.Rhi;
 
-/// <summary>Renders into an RGBA8 target already bound for drawing. The command list is borrowed for this call.</summary>
+/// <summary>Renders into an RGBA8 target in render-target state. The command list is borrowed for this call.</summary>
 public interface IRhiViewportSource
 {
-    void Draw(IRHICommandList commands, PixelSize size);
+    bool NeedsFrame { get; }
+    void Draw(IRHICommandList commands, RHITextureHandle target, PixelSize size);
 }
 
 /// <summary>Owns the GPU layers for one window. All calls, including disposal, run on the UI thread.
@@ -28,6 +29,102 @@ public sealed class RhiPresenter : IDisposable
     private DrawingDisplayList? _composition;
     private bool _sampled;
     private bool _disposed;
+    internal GpuDrawingDevice Drawing => _drawing ?? throw new InvalidOperationException("No GPU attached.");
+    internal void RenderOffscreen(GpuDrawingTarget target, DrawingDisplayList recording)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        var device = _device ?? throw new InvalidOperationException("No GPU attached.");
+        device.BeginFrame();
+        Drawing.DrawDisplayList(target, recording);
+        if (_composition is not null && device.HasSwapChain)
+        {
+            // Vulkan acquired a swapchain image at BeginFrame. Present the retained UI without
+            // advancing feedback just because Avalonia requested a render-target bitmap.
+            Present(device, Drawing, _composition, advance: false);
+        }
+        else
+        {
+            device.EndFrame();
+        }
+    }
+
+    internal bool ReadPixels(GpuDrawingTarget target, Span<byte> pixels) =>
+        _device is { } device && device.TryReadbackTexture2D(target.TextureHandle, pixels, out _, out _);
+    public RHITextureHandle ViewportTexture => _live?.TextureHandle ?? default;
+    public PixelSize ViewportSize => _live is { } live ? new(live.Width, live.Height) : default;
+    /// <summary>Replays the retained UI and viewport to a readable RGBA texture on explicit capture only.</summary>
+    public void SaveWindowPng(Stream destination)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        if (_composition is null || _device is null || _drawing is null)
+        {
+            throw new InvalidOperationException("No window composition has been recorded.");
+        }
+        using var capture = _drawing.CreateTarget(_size.Width, _size.Height);
+        _device.BeginFrame();
+        Present(_device, _drawing, _composition, capture);
+        byte[] data = new byte[checked(_size.Width * _size.Height * 4)];
+        if (!capture.TryReadPixels(data, _size.Width * 4))
+        {
+            throw new InvalidOperationException("Window readback failed.");
+        }
+        Rendering.PngEncoder.WriteRgba(destination, (uint)_size.Width, (uint)_size.Height, data, true);
+    }
+
+    public void SaveViewportPng(Stream destination)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        if (_live is not { } live || _device is null || !_sampled)
+        {
+            throw new InvalidOperationException("No viewport frame has been rendered.");
+        }
+        byte[] data = new byte[checked(live.Width * live.Height * 4)];
+        if (!_device.TryReadbackTexture2D(live.TextureHandle, data, out uint width, out uint height))
+        {
+            throw new InvalidOperationException("Synchronous viewport capture is unavailable on this device.");
+        }
+        Rendering.PngEncoder.WriteRgba(destination, width, height, data, false);
+    }
+    public double ResolutionScale { get; set; } = 1;
+    public bool IsLost { get; private set; }
+    public long PresentedFrames { get; private set; }
+    public event Action? DeviceLost;
+
+    internal bool HandleLoss(Exception error)
+    {
+        if (!error.Message.Contains("device removed", StringComparison.OrdinalIgnoreCase) &&
+            !error.Message.Contains("VkResult -4.", StringComparison.Ordinal) &&
+            error.HResult is not (unchecked((int)0x887A0005) or unchecked((int)0x887A0007)))
+        {
+            return false;
+        }
+        Console.Error.WriteLine(error);
+        NotifyDeviceLost();
+        return true;
+    }
+
+    public void NotifyDeviceLost()
+    {
+        if (!IsLost && !_disposed)
+        {
+            IsLost = true;
+            DeviceLost?.Invoke();
+        }
+    }
+
+    public void Detach()
+    {
+        if (!IsLost)
+        {
+            _device?.WaitIdle();
+        }
+        ReleaseTargets();
+        _size = default;
+        _drawing?.Dispose();
+        _drawing = null;
+        _device = null;
+        _source = null;
+    }
 
     public void Attach(IRHIDevice device, IShaderCompiler compiler, nint windowHandle, IRhiViewportSource source)
     {
@@ -42,13 +139,14 @@ public sealed class RhiPresenter : IDisposable
         _device = device;
         _handle = windowHandle;
         _source = source;
+        IsLost = false;
     }
 
     internal void Update(PixelSize size, double scale, DrawingDisplayList? below, Rect destination, Rect visible,
         DrawingDisplayList above)
     {
         Dispatcher.UIThread.VerifyAccess();
-        if (_device is not { } device || _drawing is not { } drawing || size.Width <= 0 || size.Height <= 0)
+        if (IsLost || _device is not { } device || _drawing is not { } drawing || size.Width <= 0 || size.Height <= 0)
         {
             _composition = null;
             return;
@@ -69,17 +167,18 @@ public sealed class RhiPresenter : IDisposable
             Console.WriteLine($"{device.BackendName} {size} scale={scale}");
         }
 
-        var viewport = PixelSize.FromSize(destination.Size, 1);
+        var viewport = PixelSize.FromSize(destination.Size, Math.Clamp(ResolutionScale, 0.125, 2));
         if (_live is not null && (_live.Width != viewport.Width || _live.Height != viewport.Height))
         {
-            device.WaitIdle();
+            // Native backends retire destroyed textures against frame fences. A splitter drag
+            // does not resize the swapchain and must not synchronize the whole device.
             _live.Dispose();
             _live = null;
         }
         if (_live is null && visible.Width > 0 && visible.Height > 0)
         {
             var texture = device.CreateTexture(new RHITextureDesc((uint)viewport.Width, (uint)viewport.Height,
-                RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource,
+                RHIFormat.R8G8B8A8_UNorm, RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource | RHITextureUsage.CopySrc,
                 DebugName: "AvaloniaViewport"));
             _live = new GpuDrawingImage(device, texture, viewport.Width, viewport.Height, ownsTexture: true);
             _sampled = false;
@@ -109,16 +208,25 @@ public sealed class RhiPresenter : IDisposable
     public bool Animate()
     {
         Dispatcher.UIThread.VerifyAccess();
-        if (_composition is not null && _live is not null && _device is { } device && _drawing is { } drawing)
+        if (!IsLost && _source is { NeedsFrame: true } && _composition is not null && _live is not null &&
+            _device is { } device && _drawing is { } drawing)
         {
-            device.BeginFrame();
-            Present(device, drawing, _composition);
-            return true;
+            try
+            {
+                device.BeginFrame();
+                Present(device, drawing, _composition);
+                return true;
+            }
+            catch (Exception error) when (HandleLoss(error))
+            {
+                return false;
+            }
         }
         return false;
     }
 
-    private void Present(IRHIDevice device, GpuDrawingDevice drawing, DrawingDisplayList composition)
+    private void Present(IRHIDevice device, GpuDrawingDevice drawing, DrawingDisplayList composition,
+        IDrawingTarget? capture = null, bool advance = true)
     {
         var back = device.GetBackBufferTexture();
         if (!_buffers.TryGetValue(back, out var target))
@@ -133,17 +241,14 @@ public sealed class RhiPresenter : IDisposable
             _buffers.Add(back, target);
         }
         var commands = device.AcquireCommandList();
-        if (_live is { } live && _source is { } source)
+        if (_live is { } live && _source is { } source && (!_sampled || (advance && source.NeedsFrame)))
         {
             if (_sampled)
             {
                 commands.ResourceBarrier([RHIResourceBarrier.Transition(live.TextureHandle,
                     RHIResourceState.ShaderResource, RHIResourceState.RenderTarget)]);
             }
-            commands.SetRenderTargets([live.TextureHandle]);
-            commands.SetViewport(new RHIViewport(0, 0, live.Width, live.Height));
-            commands.SetScissor(new RHIScissorRect(0, 0, live.Width, live.Height));
-            source.Draw(commands, new(live.Width, live.Height));
+            source.Draw(commands, live.TextureHandle, new(live.Width, live.Height));
             commands.ResourceBarrier([RHIResourceBarrier.Transition(live.TextureHandle,
                 RHIResourceState.RenderTarget, RHIResourceState.ShaderResource)]);
             _sampled = true;
@@ -151,11 +256,16 @@ public sealed class RhiPresenter : IDisposable
         commands.ResourceBarrier([RHIResourceBarrier.Transition(back, RHIResourceState.Present, RHIResourceState.RenderTarget)]);
         device.Submit(commands);
         drawing.DrawDisplayList(target, composition);
+        if (capture is not null)
+        {
+            drawing.DrawDisplayList(capture, composition);
+        }
         commands = device.AcquireCommandList();
         commands.ResourceBarrier([RHIResourceBarrier.Transition(back, RHIResourceState.RenderTarget, RHIResourceState.Present)]);
         device.Submit(commands);
         device.EndFrame();
         device.Present();
+        PresentedFrames++;
     }
 
     private void ReleaseTargets()
@@ -181,11 +291,6 @@ public sealed class RhiPresenter : IDisposable
             return;
         }
         _disposed = true;
-        _device?.WaitIdle();
-        ReleaseTargets();
-        _drawing?.Dispose();
-        _drawing = null;
-        _device = null;
-        _source = null;
+        Detach();
     }
 }

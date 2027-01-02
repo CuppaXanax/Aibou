@@ -4,12 +4,22 @@ using Aibou.ShaderToy;
 using Avalonia.Browser;
 
 var compiler = new PrecompiledWgslShaderCompiler();
-using var device = new WebGpuRHIDevice(new WebGpuRHIOptions
+WebGpuRHIDevice CreateDevice() => new(new WebGpuRHIOptions
 {
     Bridge = new BrowserWebGpuBridge(),
     ShaderCompiler = compiler
 });
-using var app = new ToyApp(device, compiler);
+using var app = new ToyApp(CreateDevice, compiler)
+{
+    Translation = new BrowserCompiler(),
+    VerifyLive = BrowserCompiler.Verify(),
+    ValidatePipelines = BrowserCompiler.Validate,
+    RestoreSource = BrowserCompiler.Restore,
+    StoreSource = BrowserCompiler.Store,
+    CaptureBrowser = BrowserCompiler.Capture,
+    ReadBrowserPixel = BrowserCompiler.ReadRed,
+    FullscreenBrowser = BrowserCompiler.Fullscreen
+};
 await app.Build().UseBrowserWindowing(typeof(BrowserAppBuilder).Assembly)
     .StartBrowserAppAsync("input", new BrowserPlatformOptions
     {

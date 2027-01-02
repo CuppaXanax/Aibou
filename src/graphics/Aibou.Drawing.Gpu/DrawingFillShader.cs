@@ -48,9 +48,35 @@ internal static partial class DrawingFillShader
             return input.Color * (Constants.Opacity * coverage);
         }
 
+        if (Constants.BrushKind == 6u)
+        {
+            // Separable Gaussian, sampled every half sigma out to three sigma.
+            Float2 stepUv = new Float2(Constants.GradientStartX, Constants.GradientStartY);
+            Float4 sum = new Float4(0f);
+            float weights = 0f;
+            for (int i = -6; i <= 6; i++)
+            {
+                float x = (float)i;
+                float weight = ShaderMath.Exp(-0.125f * x * x);
+                sum = sum + ImageTexture.SampleLevel(LinearClamp, input.LocalPosition + stepUv * x, 0f) * weight;
+                weights = weights + weight;
+            }
+            return sum * (1f / weights) * input.Color;
+        }
         if (Constants.BrushKind == 3u || Constants.BrushKind == 4u)
         {
-            Float4 sample = ImageTexture.SampleLevel(LinearClamp, input.LocalPosition, 0.0f);
+            Float2 uv = input.LocalPosition;
+            if (Constants.ExtendMode == 1u)
+            {
+                uv = new Float2(uv.x - ShaderMath.Floor(uv.x), uv.y - ShaderMath.Floor(uv.y));
+            }
+            else if (Constants.ExtendMode == 2u)
+            {
+                float tx = uv.x - ShaderMath.Floor(uv.x * 0.5f) * 2f;
+                float ty = uv.y - ShaderMath.Floor(uv.y * 0.5f) * 2f;
+                uv = new Float2(1f - ShaderMath.Abs(tx - 1f), 1f - ShaderMath.Abs(ty - 1f));
+            }
+            Float4 sample = ImageTexture.SampleLevel(LinearClamp, uv, 0.0f);
             if (Constants.BrushKind == 4u)
             {
                 sample = sample.rrrr;

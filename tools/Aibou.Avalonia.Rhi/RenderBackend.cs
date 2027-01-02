@@ -23,10 +23,11 @@ public static class RhiAppBuilder
     }
 
     /// <summary>Bind one application-owned presenter. The windowing subsystem must render on the UI thread.</summary>
-    public static AppBuilder UseAibou(this AppBuilder builder, RhiPresenter presenter, Func<Stream> openFont) =>
+    public static AppBuilder UseAibou(this AppBuilder builder, RhiPresenter presenter, Func<Stream> openFont,
+        params RhiFont[] additionalFonts) =>
         builder.UseHarfBuzz().UseRenderingSubsystem(() =>
         {
-            AvaloniaLocator.CurrentMutable.Bind<IFontManagerImpl>().ToConstant(new FontManager(openFont));
+            AvaloniaLocator.CurrentMutable.Bind<IFontManagerImpl>().ToConstant(new FontManager([new(openFont), .. additionalFonts]));
             AvaloniaLocator.CurrentMutable.Bind<IPlatformRenderInterface>().ToConstant(new RenderBackend(presenter));
         }, "Aibou");
 }
@@ -40,7 +41,7 @@ internal sealed class RenderBackend(RhiPresenter presenter) : IPlatformRenderInt
     public IGeometryImpl CreateLineGeometry(Point start, Point end) =>
         new PathGeometry(DrawingPath.CreatePolyline([start.Value(), end.Value()]));
     public IGeometryImpl CreateRectangleGeometry(Rect rect) => new PathGeometry(DrawingPath.CreateRect(rect.Value()));
-    public IStreamGeometryBuilder CreateStreamGeometryBuilder(IGeometryImpl? existing) => new PathBuilder();
+    public IStreamGeometryBuilder CreateStreamGeometryBuilder(IGeometryImpl? existing) => new PathBuilder(existing);
     public IGeometryImpl CreateCombinedGeometry(GeometryCombineMode mode, IGeometryImpl first, IGeometryImpl second) =>
         new PathGeometry(DrawingPathBoolean.Combine(first.Path(), second.Path(), mode switch
         {
@@ -50,43 +51,92 @@ internal sealed class RenderBackend(RhiPresenter presenter) : IPlatformRenderInt
             GeometryCombineMode.Xor => DrawingBooleanOp.ExclusiveOr,
             _ => throw new ArgumentOutOfRangeException(nameof(mode))
         }));
-    public bool SupportsIndividualRoundRects => false;
-    public bool SupportsRegions => false;
+    public bool SupportsIndividualRoundRects => true;
+    public bool SupportsRegions => true;
     public AlphaFormat DefaultAlphaFormat => AlphaFormat.Premul;
     public PixelFormat DefaultPixelFormat => PixelFormat.Rgba8888;
-    public bool IsSupportedBitmapPixelFormat(PixelFormat format) => false;
+    public bool IsSupportedBitmapPixelFormat(PixelFormat format) => format == PixelFormat.Rgba8888 || format == PixelFormat.Bgra8888;
 
-    public IPlatformRenderInterfaceRegion CreateRegion() => throw new NotSupportedException();
-    public IGeometryImpl BuildGlyphRunGeometry(GlyphRun run) => throw new NotSupportedException();
-    public IGeometryImpl CreateGeometryGroup(FillRule rule, IReadOnlyList<IGeometryImpl> children) => throw new NotSupportedException();
-    public IRenderTargetBitmapImpl CreateRenderTargetBitmap(PixelSize size, Vector dpi) => throw new NotSupportedException();
+    public IPlatformRenderInterfaceRegion CreateRegion() => new Region();
+    public IGeometryImpl BuildGlyphRunGeometry(GlyphRun run)
+    {
+        var face = ((Font)run.GlyphTypeface.PlatformTypeface).Face;
+        var path = new DrawingPathBuilder { FillRule = DrawingFillRule.NonZero };
+        var glyph = new DrawingPathBuilder();
+        double x = run.BaselineOrigin.X;
+        foreach (var item in run.GlyphInfos)
+        {
+            glyph.Reset();
+            if (face.TryGetGlyphOutline(item.GlyphIndex, (float)run.FontRenderingEmSize, glyph))
+            {
+                path.AddPath(glyph.Build().Transform(System.Numerics.Matrix3x2.CreateTranslation(
+                    (float)(x + item.GlyphOffset.X), (float)(run.BaselineOrigin.Y - item.GlyphOffset.Y))));
+            }
+            x += item.GlyphAdvance;
+        }
+        return new PathGeometry(path.Build());
+    }
+    public IGeometryImpl CreateGeometryGroup(FillRule rule, IReadOnlyList<IGeometryImpl> children)
+    {
+        var fill = new DrawingPathBuilder { FillRule = rule == FillRule.EvenOdd ? DrawingFillRule.EvenOdd : DrawingFillRule.NonZero };
+        var stroke = new DrawingPathBuilder();
+        foreach (var child in children)
+        {
+            fill.AddPath(child.Path());
+            stroke.AddPath(child.Outline());
+        }
+        return new PathGeometry(stroke.Build(), fill.Build());
+    }
+    public IRenderTargetBitmapImpl CreateRenderTargetBitmap(PixelSize size, Vector dpi) =>
+        new RhiBitmap(presenter, size, dpi, DefaultPixelFormat, DefaultAlphaFormat);
     public IWriteableBitmapImpl CreateWriteableBitmap(PixelSize size, Vector dpi, PixelFormat format, AlphaFormat alpha) =>
-        throw new NotSupportedException();
-    public IBitmapImpl LoadBitmap(string path) => throw new NotSupportedException();
-    public IBitmapImpl LoadBitmap(Stream stream) => throw new NotSupportedException();
-    public IWriteableBitmapImpl LoadWriteableBitmap(string path) => throw new NotSupportedException();
-    public IWriteableBitmapImpl LoadWriteableBitmap(Stream stream) => throw new NotSupportedException();
-    public IBitmapImpl LoadBitmapToWidth(Stream stream, int width, BitmapInterpolationMode mode) => throw new NotSupportedException();
-    public IBitmapImpl LoadBitmapToHeight(Stream stream, int height, BitmapInterpolationMode mode) => throw new NotSupportedException();
+        new RhiBitmap(presenter, size, dpi, format, alpha);
+    public IBitmapImpl LoadBitmap(string path) => LoadWriteableBitmap(path);
+    public IBitmapImpl LoadBitmap(Stream stream) => LoadWriteableBitmap(stream);
+    public IWriteableBitmapImpl LoadWriteableBitmap(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return LoadWriteableBitmap(stream);
+    }
+    public IWriteableBitmapImpl LoadWriteableBitmap(Stream stream) => RhiBitmap.Load(presenter, stream);
+    public IBitmapImpl LoadBitmapToWidth(Stream stream, int width, BitmapInterpolationMode mode) =>
+        LoadWriteableBitmapToWidth(stream, width, mode);
+    public IBitmapImpl LoadBitmapToHeight(Stream stream, int height, BitmapInterpolationMode mode) =>
+        LoadWriteableBitmapToHeight(stream, height, mode);
     public IWriteableBitmapImpl LoadWriteableBitmapToWidth(Stream stream, int width, BitmapInterpolationMode mode) =>
-        throw new NotSupportedException();
+        LoadResized(stream, width, null, mode);
     public IWriteableBitmapImpl LoadWriteableBitmapToHeight(Stream stream, int height, BitmapInterpolationMode mode) =>
-        throw new NotSupportedException();
-    public IBitmapImpl ResizeBitmap(IBitmapImpl input, PixelSize size, BitmapInterpolationMode mode) => throw new NotSupportedException();
-    public IBitmapImpl LoadBitmap(PixelFormat format, AlphaFormat alpha, nint address, PixelSize size, Vector dpi, int stride) =>
-        throw new NotSupportedException();
+        LoadResized(stream, null, height, mode);
+    private RhiBitmap LoadResized(Stream stream, int? width, int? height, BitmapInterpolationMode mode)
+    {
+        using var source = RhiBitmap.Load(presenter, stream);
+        return source.Resize(width, height, mode);
+    }
+    public IBitmapImpl ResizeBitmap(IBitmapImpl input, PixelSize size, BitmapInterpolationMode mode) =>
+        ((RhiBitmap)input).Resize(size.Width, size.Height, mode);
+    public IBitmapImpl LoadBitmap(PixelFormat format, AlphaFormat alpha, nint address, PixelSize size, Vector dpi, int stride)
+    {
+        int row = checked(size.Width * 4);
+        ArgumentOutOfRangeException.ThrowIfLessThan(stride, row);
+        byte[] pixels = new byte[checked(row * size.Height)];
+        for (int y = 0; y < size.Height; y++)
+        {
+            System.Runtime.InteropServices.Marshal.Copy(address + checked(y * stride), pixels, y * row, row);
+        }
+        return new RhiBitmap(presenter, size, dpi, format, alpha, pixels);
+    }
 }
 
 internal sealed class BackendContext(RhiPresenter presenter) : IPlatformRenderInterfaceContext
 {
-    public bool IsLost => false;
+    public bool IsLost => presenter.IsLost;
     public object? TryGetFeature(Type type) => null;
     public IReadOnlyDictionary<Type, object> PublicFeatures { get; } = new Dictionary<Type, object>();
     public PixelSize? MaxOffscreenRenderTargetPixelSize => null;
-    public bool IsReadyToCreateRenderTarget(IEnumerable<IPlatformRenderSurface> surfaces) => true;
+    public bool IsReadyToCreateRenderTarget(IEnumerable<IPlatformRenderSurface> surfaces) => !presenter.IsLost;
     public IRenderTarget CreateRenderTarget(IEnumerable<IPlatformRenderSurface> surfaces) => new WindowTarget(presenter);
     public IDrawingContextLayerImpl CreateOffscreenRenderTarget(PixelSize size, Vector dpi, bool isLayer) =>
-        throw new NotSupportedException("The Aibou presenter requires direct composition.");
+        new RhiBitmap(presenter, size, dpi, PixelFormat.Rgba8888, AlphaFormat.Premul);
     public void Dispose() { }
 }
 
@@ -95,7 +145,8 @@ internal sealed class WindowTarget(RhiPresenter presenter) : IRenderTarget
     // The UI textures survive presentation. On UI changes request a full recording of both
     // islands; the original split point can move or disappear when layout changes.
     public RenderTargetProperties Properties => new() { IsSuitableForDirectRendering = true, RetainsPreviousFrameContents = true };
-    public PlatformRenderTargetState PlatformRenderTargetState => PlatformRenderTargetState.Ready;
+    public PlatformRenderTargetState PlatformRenderTargetState =>
+        presenter.IsLost ? PlatformRenderTargetState.Corrupted : PlatformRenderTargetState.Ready;
     public IDrawingContextImpl CreateDrawingContext(IRenderTarget.RenderTargetSceneInfo scene,
         out RenderTargetDrawingContextProperties properties)
     {

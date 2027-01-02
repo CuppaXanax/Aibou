@@ -1,4 +1,5 @@
 #nullable enable
+Aibou.Drawing.DrawingPathBuilder.AddPath(Aibou.Drawing.DrawingPath! path) -> Aibou.Drawing.DrawingPathBuilder!
 Aibou.Drawing.DrawingAlphaMode
 Aibou.Drawing.DrawingAlphaMode.Premultiplied = 0 -> Aibou.Drawing.DrawingAlphaMode
 Aibou.Drawing.DrawingAlphaMode.Straight = 1 -> Aibou.Drawing.DrawingAlphaMode

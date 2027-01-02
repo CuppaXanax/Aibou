@@ -33,6 +33,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     private DrawingAntialiasMode _antialiasMode = DrawingAntialiasMode.PerPrimitive;
     private DrawingSamplingMode _samplingMode = DrawingSamplingMode.Linear;
     private DrawingRect _clip;
+    private Vector2 _blurStep;
     private bool _hasClip;
     private int _vertexCount;
     private int _indexCount;
@@ -224,8 +225,25 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         LayerFrame frame = _layers.Pop();
         TransitionTarget(layer, RHIResourceState.ShaderResource);
 
-        _target = frame.Parent;
         _transform = Matrix3x2.Identity;
+        if (frame.Description.Effect is { Kind: DrawingImageEffectKind.GaussianBlur, Radius: > 0 } blur)
+        {
+            GpuDrawingTarget horizontal = (GpuDrawingTarget)_device.CreateTarget(layer.Width, layer.Height,
+                layer.PixelFormat, layer.AlphaMode);
+            _layerTargets.Add(horizontal);
+            _target = horizontal;
+            _hasClip = false;
+            _opacity = 1;
+            _blendMode = DrawingBlendMode.Source;
+            BindTarget(horizontal);
+            _blurStep = new(blur.Radius / (2 * layer.Width), 0);
+            var bounds = new DrawingRect(0, 0, layer.Width, layer.Height);
+            DrawImage(layer, bounds, bounds);
+            TransitionTarget(horizontal, RHIResourceState.ShaderResource);
+            layer = horizontal;
+            _blurStep = new(0, blur.Radius / (2 * layer.Height));
+        }
+        _target = frame.Parent;
         _opacity = frame.Opacity;
         _clip = frame.Clip;
         _hasClip = frame.HasClip;
@@ -233,6 +251,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         _blendMode = frame.Description.BlendMode;
         DrawImage(layer, new DrawingRect(0, 0, layer.Width, layer.Height),
             new DrawingRect(0, 0, _target.Width, _target.Height), frame.Description.Opacity);
+        _blurStep = default;
         _transform = frame.Transform;
         _blendMode = frame.BlendMode;
     }
@@ -259,7 +278,14 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
 
         if (brush.ImageSource is not null)
         {
-            DrawImage(brush.ImageSource, new DrawingRect(0, 0, brush.ImageSource.Width, brush.ImageSource.Height), rect, brush.Opacity);
+            if (brush.Transform == Matrix3x2.Identity && brush.ExtendMode == DrawingExtendMode.Clamp)
+            {
+                DrawImage(brush.ImageSource, new DrawingRect(0, 0, brush.ImageSource.Width, brush.ImageSource.Height), rect, brush.Opacity);
+            }
+            else
+            {
+                FillMeshWithBrush(DrawingPath.CreateRect(rect), brush, null);
+            }
             return;
         }
         AddQuad(rect, brush);
@@ -359,7 +385,7 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         EndGlyphAtlasBatch();
         Flush();
         TransitionImageToShaderResource(image);
-        _brushKind = image.PixelFormat == DrawingPixelFormat.A8Unorm ? 4 : 3;
+        _brushKind = _blurStep != default ? 6 : image.PixelFormat == DrawingPixelFormat.A8Unorm ? 4 : 3;
         _boundTexture = texture;
         _activeBrush = null;
 
@@ -720,6 +746,11 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
     {
         DrawingStrokeStyle stroke = style;
         DrawingMesh2D mesh = cachedMesh ?? DrawingPathTessellator.TessellateStroke(path, stroke);
+        if (brush.Kind == DrawingBrushKind.Image)
+        {
+            FillMeshWithBrush(path, brush, mesh);
+            return;
+        }
         AddMesh(mesh.Vertices, mesh.Indices, brush);
     }
 
@@ -753,7 +784,8 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
         TransitionImageToShaderResource(image);
         _brushKind = image.PixelFormat == DrawingPixelFormat.A8Unorm ? 4 : 3;
         _boundTexture = texture;
-        _activeBrush = null;
+        _activeBrush = brush;
+        bool invertible = Matrix3x2.Invert(brush.Transform, out Matrix3x2 inverse);
         for (int i = 0; i < indices.Count; i += 3)
         {
             Vector2 a = vertices[indices[i]];
@@ -762,16 +794,17 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             Vector2 uvA = new((a.X - bounds.X) / bounds.Width, (a.Y - bounds.Y) / bounds.Height);
             Vector2 uvB = new((b.X - bounds.X) / bounds.Width, (b.Y - bounds.Y) / bounds.Height);
             Vector2 uvC = new((c.X - bounds.X) / bounds.Width, (c.Y - bounds.Y) / bounds.Height);
-            if (Matrix3x2.Invert(brush.Transform, out Matrix3x2 inverse))
+            if (invertible)
             {
                 uvA = Vector2.Transform(uvA, inverse);
                 uvB = Vector2.Transform(uvB, inverse);
                 uvC = Vector2.Transform(uvC, inverse);
             }
             AddTriangle(a, b, c,
-                uvA, uvB, uvC, DrawingColor.White, brush.Opacity);
+                uvA, uvB, uvC, DrawingColor.White, 1);
         }
         Flush();
+        _activeBrush = null;
         _boundTexture = default;
         _brushKind = 0;
     }
@@ -1009,7 +1042,10 @@ public sealed class GpuDrawingCanvas : IDrawingCanvas
             ViewportInverseWidth = 1f / _target.Width,
             ViewportInverseHeight = 1f / _target.Height,
             BrushKind = (uint)brushKind,
-            Opacity = _activeBrush is null
+            GradientStartX = _blurStep.X,
+            GradientStartY = _blurStep.Y,
+            ExtendMode = (uint)(_activeBrush?.ExtendMode ?? DrawingExtendMode.Clamp),
+            Opacity = brushKind is 3 or 4 ? _activeBrush?.Opacity ?? 1f : _activeBrush is null
                 ? 1f
                 : Math.Clamp(_activeBrush.Opacity * _opacity, 0, 1)
         };

@@ -30,6 +30,7 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Aibou.Avalonia.Rhi/Aibou.Avalonia.Rhi.csproj" />
+    <Project Path="tools/Aibou.ShaderToy/Compiler/Aibou.ShaderToy.Compiler.csproj" />
     <Project Path="tools/Aibou.ShaderToy/Shared/Aibou.ShaderToy.csproj" />
     <Project Path="tools/Aibou.ShaderToy/Windows/Aibou.ShaderToy.Windows.csproj" />
     <Project Path="tools/Aibou.ShaderToy/Linux/Aibou.ShaderToy.Linux.csproj" />
@@ -154,6 +155,7 @@
     <Project Path="tests/Aibou.Plugin.FreeType.NativeSmoke/Aibou.Plugin.FreeType.NativeSmoke.csproj" />
     <Project Path="tests/Aibou.GameApplication.Tests/Aibou.GameApplication.Tests.csproj" />
     <Project Path="tests/Aibou.UnitTests/Aibou.UnitTests.csproj" />
+    <Project Path="tests/Aibou.ShaderToy.Tests/Aibou.ShaderToy.Tests.csproj" />
     <Project Path="tests/Aibou.IntegrationTests/Aibou.IntegrationTests.csproj" />
     <Project Path="tests/Aibou.Benchmarks.Core/Aibou.Benchmarks.Core.csproj" />
     <Project Path="tests/Aibou.Benchmarks.GameplayGc/Aibou.Benchmarks.GameplayGc.csproj" />

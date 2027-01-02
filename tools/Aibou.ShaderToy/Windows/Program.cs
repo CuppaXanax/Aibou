@@ -6,20 +6,27 @@ using Avalonia;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
 
-bool vulkan = args.Where(static arg => arg != "--verify-editor").ToArray() switch
+bool vulkan = args.Where(static arg => arg is not ("--verify-editor" or "--verify-live" or "--verify-recovery") &&
+    !arg.StartsWith("--capture=", StringComparison.Ordinal)).ToArray() switch
 {
     [] or ["--d3d12"] => false,
     ["--vulkan"] => true,
-    _ => throw new ArgumentException("Expected [--d3d12 | --vulkan] [--verify-editor].")
+    _ => throw new ArgumentException("Expected [--d3d12 | --vulkan] [--verify-editor] [--verify-live].")
 };
 string cache = Path.Combine(AppContext.BaseDirectory, "shaders");
 IShaderCompiler compiler = vulkan
     ? new SpirvDxcShaderCompiler(cacheDirectory: cache)
     : new DxcShaderCompiler(cacheDirectory: cache);
-using IRHIDevice device = vulkan
+IRHIDevice CreateDevice() => vulkan
     ? new VulkanRHIDevice(new VulkanRHIOptions { ShaderCompiler = compiler })
     : new D3D12RHIDevice(new D3D12RHIOptions { ShaderCompiler = compiler });
-using var app = new ToyApp(device, compiler) { VerifyEditor = args.Contains("--verify-editor") };
+using var app = new ToyApp(CreateDevice, compiler)
+{
+    VerifyEditor = args.Contains("--verify-editor"),
+    VerifyLive = args.Contains("--verify-live"),
+    VerifyRecovery = args.Contains("--verify-recovery"),
+    CapturePath = args.SingleOrDefault(static arg => arg.StartsWith("--capture=", StringComparison.Ordinal))?[10..]
+};
 return app.Build().UseWin32().With(new Win32PlatformOptions
 {
     RenderingMode = [Win32RenderingMode.Software],

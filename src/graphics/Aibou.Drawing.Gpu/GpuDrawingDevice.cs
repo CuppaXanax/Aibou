@@ -270,6 +270,14 @@ public sealed class GpuDrawingDevice : IDrawingDevice
         RHIBlendDesc blend = mode switch
         {
             DrawingBlendMode.Source => RHIBlendDesc.Opaque,
+            DrawingBlendMode.DestinationIn or DrawingBlendMode.DestinationOut => new RHIBlendDesc
+            {
+                Enabled = true,
+                SrcColor = RHIBlendFactor.Zero,
+                SrcAlpha = RHIBlendFactor.Zero,
+                DstColor = mode == DrawingBlendMode.DestinationIn ? RHIBlendFactor.SrcAlpha : RHIBlendFactor.InvSrcAlpha,
+                DstAlpha = mode == DrawingBlendMode.DestinationIn ? RHIBlendFactor.SrcAlpha : RHIBlendFactor.InvSrcAlpha
+            },
             DrawingBlendMode.Additive => RHIBlendDesc.Additive,
             DrawingBlendMode.Multiply => RHIBlendDesc.Multiply,
             _ => RHIBlendDesc.PremultipliedAlpha

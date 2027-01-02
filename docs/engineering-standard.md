@@ -82,6 +82,11 @@ can't see an invariant. Explain any remaining non-obvious invariant locally.
 
 ## Different work, different budgets
 
+ShaderToy keeps Avalonia's private rendering contracts in `Aibou.Avalonia.Rhi` and Roslyn plus the
+shared generator in `Aibou.ShaderToy.Compiler`. Neither depends on the shell or the platform heads.
+Keep user code translation separate from execution, and keep compilation, editor invalidation and
+explicit capture outside the steady-state viewport draw path. See [ADR-0040](adr/ADR-0040-avalonia-rhi-backend.md).
+
 | Domain | Default contract |
 |---|---|
 | Frame and draw loops | Resolve once. No suspension or blocking. No managed allocation in an allocation-free region, including boxing, captured delegates and hidden argument arrays. |

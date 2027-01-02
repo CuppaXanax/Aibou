@@ -12,6 +12,35 @@ public sealed class DrawingPathBuilder
     private bool _hasCurrent;
     /// <summary>Gets or sets the fill rule used for built paths.</summary>
     public DrawingFillRule FillRule { get; set; }
+    /// <summary>Appends all contours without flattening curves or changing the builder's fill rule.</summary>
+    public DrawingPathBuilder AddPath(DrawingPath path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var points = path.PointSpan;
+        int i = 0;
+        foreach (var verb in path.VerbSpan)
+        {
+            switch (verb)
+            {
+                case DrawingPathVerb.MoveTo:
+                    MoveTo(points[i++]);
+                    break;
+                case DrawingPathVerb.LineTo:
+                    LineTo(points[i++]);
+                    break;
+                case DrawingPathVerb.QuadTo:
+                    QuadTo(points[i++], points[i++]);
+                    break;
+                case DrawingPathVerb.CubicTo:
+                    CubicTo(points[i++], points[i++], points[i++]);
+                    break;
+                case DrawingPathVerb.Close:
+                    Close();
+                    break;
+            }
+        }
+        return this;
+    }
     /// <summary>Starts a contour at the specified point.</summary>
     public DrawingPathBuilder MoveTo(Vector2 point)
     {
@@ -52,7 +81,7 @@ public sealed class DrawingPathBuilder
     /// <summary>Adds an elliptical arc between two endpoints.</summary>
     public DrawingPathBuilder ArcTo(Vector2 end, float radiusX, float radiusY, float rotation = 0, bool largeArc = false, bool clockwise = true)
     {
-        if (!_hasCurrent || radiusX <= 0 || radiusY <= 0)
+        if (!_hasCurrent)
         {
             return LineTo(end);
         }
@@ -61,6 +90,10 @@ public sealed class DrawingPathBuilder
         if (Vector2.DistanceSquared(start, end) <= 1e-12f)
         {
             return this;
+        }
+        if (radiusX <= 0 || radiusY <= 0)
+        {
+            return LineTo(end);
         }
 
         radiusX = MathF.Abs(radiusX);

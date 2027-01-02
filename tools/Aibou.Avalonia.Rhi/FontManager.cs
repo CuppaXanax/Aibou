@@ -10,30 +10,38 @@ using Avalonia.Platform;
 
 namespace Aibou.Avalonia.Rhi;
 
-// A single, application-supplied TrueType family keeps font selection identical across hosts.
-internal sealed class FontManager(Func<Stream> open) : IFontManagerImpl
-{
-    private readonly Lazy<Font> _default = new(() =>
-    {
-        using var stream = open();
-        return new Font(stream, FontSimulations.None);
-    });
+public sealed record RhiFont(Func<Stream> Open, FontWeight Weight = FontWeight.Normal, FontStyle Style = FontStyle.Normal);
 
-    public string GetDefaultFontFamilyName() => _default.Value.FamilyName;
-    public string[] GetInstalledFontFamilyNames(bool checkForUpdates) => [GetDefaultFontFamilyName()];
+internal sealed class FontManager(params RhiFont[] sources) : IFontManagerImpl
+{
+    private readonly Lazy<Font[]> _faces = new(() => sources.Select(source =>
+    {
+        using var stream = source.Open();
+        return new Font(stream, FontSimulations.None, source.Weight, source.Style);
+    }).ToArray());
+
+    public string GetDefaultFontFamilyName() => _faces.Value[0].FamilyName;
+    public string[] GetInstalledFontFamilyNames(bool checkForUpdates) =>
+        _faces.Value.Select(static face => face.FamilyName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private IEnumerable<Font> Candidates(string? name, FontStyle style, FontWeight weight) =>
+        _faces.Value.OrderByDescending(face => string.Equals(face.FamilyName, name, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(face => face.Style == style).ThenBy(face => Math.Abs((int)face.Weight - (int)weight));
 
     public bool TryMatchCharacter(int codepoint, FontStyle style, FontWeight weight, FontStretch stretch,
         string? familyName, CultureInfo? culture, out IPlatformTypeface typeface)
     {
-        typeface = _default.Value;
-        return _default.Value.Face.TryGetGlyphId(codepoint, out _);
+        typeface = Candidates(familyName, style, weight).FirstOrDefault(
+            face => face.Face.TryGetGlyphId(codepoint, out uint id) && id != 0)!;
+        return typeface is not null;
     }
 
     public bool TryCreateGlyphTypeface(string familyName, FontStyle style, FontWeight weight, FontStretch stretch,
         out IPlatformTypeface typeface)
     {
-        typeface = _default.Value;
-        return true;
+        typeface = Candidates(familyName, style, weight).FirstOrDefault(
+            face => string.Equals(face.FamilyName, familyName, StringComparison.OrdinalIgnoreCase))!;
+        return typeface is not null;
     }
 
     public bool TryCreateGlyphTypeface(Stream stream, FontSimulations simulations, out IPlatformTypeface typeface)
@@ -44,17 +52,19 @@ internal sealed class FontManager(Func<Stream> open) : IFontManagerImpl
 
     public bool TryGetFamilyTypefaces(string familyName, out IReadOnlyList<Typeface> typefaces)
     {
-        typefaces = [new Typeface(GetDefaultFontFamilyName())];
-        return true;
+        typefaces = _faces.Value.Where(face => string.Equals(face.FamilyName, familyName, StringComparison.OrdinalIgnoreCase))
+            .Select(face => new Typeface(face.FamilyName, face.Style, face.Weight)).ToArray();
+        return typefaces.Count != 0;
     }
 }
 
-internal sealed class Font(Stream stream, FontSimulations simulations) : IPlatformTypeface
+internal sealed class Font(Stream stream, FontSimulations simulations, FontWeight weight = FontWeight.Normal,
+    FontStyle style = FontStyle.Normal) : IPlatformTypeface
 {
     public TrueTypeFontFace Face { get; } = new(stream);
     public string FamilyName => Face.FamilyName;
-    public FontWeight Weight => FontWeight.Normal;
-    public FontStyle Style => FontStyle.Normal;
+    public FontWeight Weight => weight;
+    public FontStyle Style => style;
     public FontStretch Stretch => FontStretch.Normal;
     public FontSimulations FontSimulations => simulations;
 

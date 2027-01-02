@@ -4,9 +4,12 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Aibou.Avalonia.Rhi\Aibou.Avalonia.Rhi.csproj" />
-    <ProjectReference Include="..\..\Aibou.Shaders.Generator\Aibou.Shaders.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <Compile Include="..\..\..\src\graphics\Aibou.Rendering\Shaders\ShaderEntryCompiler.cs" Link="Shaders\ShaderEntryCompiler.cs" />
+    <ProjectReference Include="..\Compiler\Aibou.ShaderToy.Compiler.csproj" />
     <Compile Include="..\..\..\src\graphics\Aibou.Rendering\Shaders\ShaderResourceLayout.cs" Link="Shaders\ShaderResourceLayout.cs" />
+    <Compile Remove="Aurora.cs" />
+    <EmbeddedResource Include="Aurora.cs" LogicalName="Aurora.cs" />
+    <None Include="..\..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Murml.Fonts.JetBrainsMono" Version="[1.11.1]" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="[12.2.2]" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="[12.2.2]" />
     <PackageReference Include="Avalonia.AvaloniaEdit" Version="[12.0.0]" />

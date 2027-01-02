@@ -1,0 +1,36 @@
+using System.Runtime.InteropServices.JavaScript;
+using System.Text.Json;
+using Aibou.ShaderToy.Compiler;
+
+internal sealed partial class BrowserCompiler : IShaderCompilerService
+{
+    [JSImport("validate", "shaderToy")]
+    internal static partial Task Validate([JSMarshalAs<JSType.Function>] Action create);
+    [JSImport("restore", "shaderToy")]
+    internal static partial string? Restore();
+    [JSImport("store", "shaderToy")]
+    internal static partial void Store(string source);
+    [JSImport("capture", "shaderToy")]
+    internal static partial Task Capture(int handle);
+    [JSImport("readRed", "shaderToy")]
+    internal static partial Task<int> ReadRed(int handle);
+    [JSImport("fullscreen", "shaderToy")]
+    internal static partial void Fullscreen();
+    [JSImport("verify", "shaderToy")]
+    internal static partial bool Verify();
+
+    [JSImport("compile", "shaderToy")]
+    private static partial Task<string> CompileInWorker(string text);
+
+    public async Task<ShaderCompilation> CompileAsync(string text, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        string json = await CompileInWorker(text);
+        cancellation.ThrowIfCancellationRequested();
+        return JsonSerializer.Deserialize(json, CompilationJson.Default.ShaderCompilation)!;
+    }
+
+    [JSExport]
+    public static string Translate(string text) =>
+        JsonSerializer.Serialize(ShaderCompilerService.Compile(text), CompilationJson.Default.ShaderCompilation);
+}

@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Aibou ShaderToy / WebGPU</title>
   <link rel="icon" href="data:,">
+  <!-- Fetch before the WASM download burst; evaluate only once getDotnetRuntime is available. -->
+  <link rel="modulepreload" href="./_content/Avalonia.Browser/avalonia.js">
   <style>
     body { margin: 0; background: #101423; overflow: hidden; }
     #input, #aibou-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
