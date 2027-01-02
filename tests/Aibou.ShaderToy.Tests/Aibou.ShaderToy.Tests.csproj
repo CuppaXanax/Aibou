@@ -16,5 +16,6 @@
     <PackageReference Include="xunit" Version="[2.9.3]" />
     <PackageReference Include="xunit.runner.visualstudio" Version="[3.0.2]" />
     <EmbeddedResource Include="..\..\tools\Aibou.ShaderToy\Shared\Aurora.cs" LogicalName="Aurora.cs" />
+    <EmbeddedResource Include="..\..\tools\Aibou.ShaderToy\Showcase\Templates\*.aiboushader" LogicalName="%(Filename).aiboushader" />
   </ItemGroup>
 </Project>

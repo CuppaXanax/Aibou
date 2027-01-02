@@ -8,5 +8,7 @@
     <ProjectReference Include="..\..\..\src\graphics\Aibou.Rhi.D3D12\Aibou.RHI.D3D12.csproj" />
     <ProjectReference Include="..\..\..\src\graphics\Aibou.Rhi.Vulkan\Aibou.RHI.Vulkan.csproj" />
     <PackageReference Include="Avalonia.Win32" Version="[12.2.2]" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" Version="[4.14.0]" />
+    <Compile Include="..\DesktopCompletion.cs" />
   </ItemGroup>
 </Project>

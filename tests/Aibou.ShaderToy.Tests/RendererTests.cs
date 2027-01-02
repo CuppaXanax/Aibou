@@ -137,6 +137,7 @@ public class RendererTests
                 GradientStops = [new GradientStop(Colors.Black, 0), new GradientStop(Colors.White, 1)]
             };
             canvas.DrawRectangle(gradient, null, new RoundedRect(new Rect(0, 32, 64, 32)), default);
+            canvas.DrawRectangle(Brushes.Red, null, new RoundedRect(new Rect(4, 36, 24, 24), 12), default);
         }
         device.WaitIdle();
         using var png = new MemoryStream();
@@ -150,6 +151,13 @@ public class RendererTests
         Assert.Equal(0, Channel(33, 1));
         Assert.Equal(255, Channel(48, 16));
         Assert.InRange(Channel(32, 48), 125, 132);
+        for (int y = 41; y < 55; y++)
+        {
+            for (int x = 9; x < 23; x++)
+            {
+                Assert.Equal(255, Channel(x, y));
+            }
+        }
         Assert.Equal(0, device.ValidationErrorCount);
     }
 
@@ -184,6 +192,7 @@ public class RendererTests
         using (var canvas = layer.CreateDrawingContext())
         {
             canvas.Clear(Colors.Blue);
+            canvas.DrawRectangle(Brushes.Red, null, new RoundedRect(new Rect(8, 0, 8, 16)), default);
         }
         using (var canvas = target.CreateDrawingContext())
         {
@@ -194,6 +203,11 @@ public class RendererTests
             canvas.PushOpacityMask(new SolidColorBrush(Colors.White, 0.5), new Rect(24, 0, 8, 16));
             canvas.DrawBitmap(layer, 1, new Rect(0, 0, 16, 16), new Rect(24, 0, 16, 16));
             canvas.PopOpacityMask();
+            canvas.DrawBitmap(layer, Brushes.White, new Rect(8, 0, 8, 16), new Rect(0, 20, 16, 8));
+            canvas.DrawRectangle(new ConicGradientBrush
+            {
+                GradientStops = [new GradientStop(Colors.Black, 0), new GradientStop(Colors.White, 1)]
+            }, null, new RoundedRect(new Rect(20, 20, 8, 8)), default);
             var rounded = new RoundedRect(new Rect(40, 0, 32, 24), 12, 0, 0, 0);
             canvas.PushClip(rounded);
             canvas.DrawRectangle(Brushes.White, null, new RoundedRect(rounded.Rect), default);
@@ -219,6 +233,10 @@ public class RendererTests
         Assert.Equal(255, Channel(20, 8));
         Assert.InRange(Channel(28, 8, 2), 126, 129);
         Assert.Equal(0, Channel(36, 8, 2));
+        Assert.Equal(255, Channel(2, 24));
+        Assert.Equal(255, Channel(24, 24));
+        Assert.Equal(0, Channel(24, 24, 1));
+        Assert.Equal(255, Channel(24, 24, 2));
         Assert.Equal(0, Channel(41, 1));
         Assert.Equal(255, Channel(70, 1));
         Assert.Equal(255, Channel(24, 44, 2));

@@ -683,6 +683,33 @@ Aibou.Shaders.Float3.zzz.get -> Aibou.Shaders.Float3
 Aibou.Shaders.Float3.zzzx.get -> Aibou.Shaders.Float4
 Aibou.Shaders.Float3.zzzy.get -> Aibou.Shaders.Float4
 Aibou.Shaders.Float3.zzzz.get -> Aibou.Shaders.Float4
+Aibou.Shaders.Float2x2
+Aibou.Shaders.Float2x2.Equals(Aibou.Shaders.Float2x2 other) -> bool
+Aibou.Shaders.Float2x2.Float2x2() -> void
+Aibou.Shaders.Float2x2.Float2x2(Aibou.Shaders.Float2 row0, Aibou.Shaders.Float2 row1) -> void
+Aibou.Shaders.Float2x2.Float2x2(float m00, float m01, float m10, float m11) -> void
+Aibou.Shaders.Float2x2.Float2x2(float value) -> void
+Aibou.Shaders.Float2x2.this[int row].get -> Aibou.Shaders.Float2
+Aibou.Shaders.Float2x2.this[int row].set -> void
+override Aibou.Shaders.Float2x2.Equals(object? obj) -> bool
+override Aibou.Shaders.Float2x2.GetHashCode() -> int
+static Aibou.Shaders.Float2x2.Identity.get -> Aibou.Shaders.Float2x2
+static Aibou.Shaders.Float2x2.operator !=(Aibou.Shaders.Float2x2 left, Aibou.Shaders.Float2x2 right) -> bool
+static Aibou.Shaders.Float2x2.operator ==(Aibou.Shaders.Float2x2 left, Aibou.Shaders.Float2x2 right) -> bool
+static Aibou.Shaders.ShaderMath.Mod(float x, float y) -> float
+static Aibou.Shaders.ShaderMath.Mod(Aibou.Shaders.Float2 x, Aibou.Shaders.Float2 y) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Mod(Aibou.Shaders.Float3 x, Aibou.Shaders.Float3 y) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Mod(Aibou.Shaders.Float4 x, Aibou.Shaders.Float4 y) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Mod(Aibou.Shaders.Float2 x, float y) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Mod(Aibou.Shaders.Float3 x, float y) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Mod(Aibou.Shaders.Float4 x, float y) -> Aibou.Shaders.Float4
+static Aibou.Shaders.ShaderMath.Mul(Aibou.Shaders.Float2 v, Aibou.Shaders.Float2x2 m) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Mul(Aibou.Shaders.Float2x2 a, Aibou.Shaders.Float2x2 b) -> Aibou.Shaders.Float2x2
+static Aibou.Shaders.ShaderMath.Mul(Aibou.Shaders.Float2x2 m, Aibou.Shaders.Float2 v) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Transpose(Aibou.Shaders.Float2x2 m) -> Aibou.Shaders.Float2x2
+static Aibou.Shaders.ShaderMath.Refract(Aibou.Shaders.Float2 incident, Aibou.Shaders.Float2 normal, float eta) -> Aibou.Shaders.Float2
+static Aibou.Shaders.ShaderMath.Refract(Aibou.Shaders.Float3 incident, Aibou.Shaders.Float3 normal, float eta) -> Aibou.Shaders.Float3
+static Aibou.Shaders.ShaderMath.Refract(Aibou.Shaders.Float4 incident, Aibou.Shaders.Float4 normal, float eta) -> Aibou.Shaders.Float4
 Aibou.Shaders.Float3x3
 Aibou.Shaders.Float3x3.Equals(Aibou.Shaders.Float3x3 other) -> bool
 Aibou.Shaders.Float3x3.Float3x3() -> void

@@ -11,6 +11,8 @@
     <Reference Include="Avalonia.X11" HintPath="$(NuGetPackageRoot)avalonia.x11\12.2.2\lib\net10.0\Avalonia.X11.dll" />
     <PackageReference Include="Avalonia.FreeDesktop.AtSpi" Version="[12.2.2]" />
     <PackageReference Include="Avalonia.FreeDesktop" Version="[12.2.2]" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Features" Version="[4.14.0]" />
+    <Compile Include="..\DesktopCompletion.cs" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="[14.2.1.200]" />
   </ItemGroup>
 </Project>

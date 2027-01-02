@@ -96,8 +96,13 @@ export function setDeferredPresent(enabled: boolean) {
     }
 }
 
+function releaseFrame() {
+    state.pendingEncoders.length = 0;
+    while (state.pendingTextureDestruction.length) state.pendingTextureDestruction.pop()!.destroy();
+}
+
 export function beginFrame() {
-    state.pendingEncoders = [];
+    releaseFrame();
     frameInProgress = true;
 }
 
@@ -142,12 +147,9 @@ export function submitCommandStream(streamView: MemoryView) {
 
 export function presentLatestFrame() {
     if (!state.gpuDevice || !state.gpuContext || !latestCommandBytes || frameInProgress) return;
-    state.pendingEncoders = [];
+    releaseFrame();
     executeCommandBytes(latestCommandBytes);
-    if (state.pendingEncoders.length > 0) {
-        state.gpuDevice.queue.submit(state.pendingEncoders);
-        state.pendingEncoders = [];
-    }
+    submitAndPresent();
 }
 
 function executeCommandBytes(bytes: Uint8Array) {
@@ -622,7 +624,9 @@ function executeCommandBytes(bytes: Uint8Array) {
 
 export function submitAndPresent() {
     frameInProgress = false;
-    if (!state.gpuDevice || state.pendingEncoders.length === 0) return;
-    state.gpuDevice.queue.submit(state.pendingEncoders);
-    state.pendingEncoders = [];
+    try {
+        if (state.gpuDevice && state.pendingEncoders.length) state.gpuDevice.queue.submit(state.pendingEncoders);
+    } finally {
+        releaseFrame();
+    }
 }

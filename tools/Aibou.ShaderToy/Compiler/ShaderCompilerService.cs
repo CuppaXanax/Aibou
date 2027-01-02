@@ -88,6 +88,36 @@ public sealed class ShaderCompilerService : IShaderCompilerService
     public Task<ShaderCompilation> CompileAsync(string text, CancellationToken cancellation) =>
         Task.Run(() => Compile(text, cancellation), cancellation);
 
+    public static (CSharpCompilation Compilation, SyntaxTree Tree, int Position) EditorContext(string source, int offset)
+    {
+        const string header = "class Document {\n";
+        var document = CSharpSyntaxTree.ParseText(header + source + "\n}").GetCompilationUnitRoot()
+            .Members.OfType<ClassDeclarationSyntax>().First();
+        var fields = document.Members.OfType<FieldDeclarationSyntax>()
+            .Where(static field => field.Modifiers.Any(SyntaxKind.PublicKeyword) &&
+                !field.Modifiers.Any(SyntaxKind.StaticKeyword) && !field.Modifiers.Any(SyntaxKind.ConstKeyword));
+        string prefix = Prefix + "\n" + Uniforms + "\n" + string.Join("\n", fields) + "\n" + Resources + "\n";
+        var tree = CSharpSyntaxTree.ParseText(prefix + source + "\n}");
+        return (Template.Value.AddSyntaxTrees(tree), tree, prefix.Length + offset);
+    }
+
+    public static string[] Lookup(string source, int offset)
+    {
+        var (compilation, tree, position) = EditorContext(source, offset);
+        var model = compilation.GetSemanticModel(tree);
+        var token = tree.GetRoot().FindToken(position - 1);
+        INamespaceOrTypeSymbol? container = null;
+        if (token.Parent?.FirstAncestorOrSelf<MemberAccessExpressionSyntax>() is { } member)
+        {
+            container = model.GetTypeInfo(member.Expression).Type;
+        }
+        return model.LookupSymbols(position, container)
+            .Where(static symbol => symbol.CanBeReferencedByName && symbol.Kind is SymbolKind.Method or SymbolKind.Local or
+                SymbolKind.Field or SymbolKind.Parameter or SymbolKind.Property or SymbolKind.NamedType)
+            .Select(static symbol => symbol.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat))
+            .Distinct(StringComparer.Ordinal).ToArray();
+    }
+
     public static ShaderCompilation Compile(string text, CancellationToken cancellation = default)
     {
         var original = SourceText.From(text);
@@ -120,6 +150,10 @@ public sealed class ShaderCompilerService : IShaderCompilerService
         var parsed = CSharpSyntaxTree.ParseText(shell + text + "\n}", cancellationToken: cancellation);
         var document = parsed.GetCompilationUnitRoot(cancellation).Members.OfType<ClassDeclarationSyntax>().First();
         var methods = document.Members.OfType<MethodDeclarationSyntax>().ToArray();
+        if (!methods.Any(static m => m.Identifier.ValueText == "Image") && !document.ContainsDiagnostics)
+        {
+            return ShaderCompilation.Failure(Problem("TOY003", "Define the image pass: static Float4 Image(Float2 uv) { return new Float4(uv, 0f, 1f); }", text.Length, 0));
+        }
         string[] passes = Passes.Where(pass => pass == "Image" || methods.Any(m => m.Identifier.ValueText == pass)).ToArray();
         body.AppendLine(Prefix);
         // Explicit IDs keep the fixed live contract identical on WASM, where the generator's
@@ -132,8 +166,17 @@ public sealed class ShaderCompilerService : IShaderCompilerService
         body.AppendLine(Uniforms);
         int cursor = 0;
         int fieldCount = 0;
+        var globals = new List<(int Start, int End)>();
         foreach (var field in document.Members.TakeWhile(static item => item is FieldDeclarationSyntax).Cast<FieldDeclarationSyntax>())
         {
+            int end = Math.Min(text.Length, field.Span.End - shell.Length);
+            if (field.Modifiers.Any(SyntaxKind.ConstKeyword) ||
+                (field.Modifiers.Any(SyntaxKind.StaticKeyword) && field.Modifiers.Any(SyntaxKind.ReadOnlyKeyword)))
+            {
+                globals.Add((cursor, end));
+                cursor = end;
+                continue;
+            }
             int width = field.Declaration.Type.ToString() switch { "float" => 1, "Float2" => 2, "Float4" => 4, _ => 0 };
             if (width == 0 || field.Declaration.Variables.Count != 1 || !field.Modifiers.Any(SyntaxKind.PublicKeyword) ||
                 field.Modifiers.Count != 1 || field.Declaration.Variables[0].Initializer is not null || fieldCount >= 11)
@@ -141,7 +184,6 @@ public sealed class ShaderCompilerService : IShaderCompilerService
                 return ShaderCompilation.Failure(Problem("TOY001", "Use up to 11 public float, Float2 or Float4 parameter fields.",
                     field.SpanStart - shell.Length, field.Span.Length));
             }
-            int end = Math.Min(text.Length, field.Span.End - shell.Length);
             AppendSource(cursor, end);
             cursor = end;
             for (int i = width; i < 4; i++)
@@ -151,6 +193,10 @@ public sealed class ShaderCompilerService : IShaderCompilerService
             fieldCount++;
         }
         body.AppendLine(Resources);
+        foreach (var global in globals)
+        {
+            AppendSource(global.Start, global.End);
+        }
         AppendSource(cursor, text.Length);
         foreach (string pass in passes)
         {
@@ -160,8 +206,28 @@ public sealed class ShaderCompilerService : IShaderCompilerService
         body.AppendLine("}");
         var tree = CSharpSyntaxTree.ParseText(body.ToString(), path: "Shader.cs", cancellationToken: cancellation);
         var compilation = Template.Value.AddSyntaxTrees(tree);
+        string DiagnosticMessage(Diagnostic diagnostic)
+        {
+            string message = diagnostic.GetMessage();
+            if (diagnostic.Id != "CS0103")
+            {
+                return message;
+            }
+            string? suggestion = tree.GetText(cancellation).ToString(diagnostic.Location.SourceSpan) switch
+            {
+                "fract" or "Fract" => "Frac",
+                "mix" => "Lerp",
+                "mod" => "Mod",
+                "dFdx" or "DDX" => "Ddx",
+                "dFdy" or "DDY" => "Ddy",
+                "smoothstep" or "SmoothStep" => "Smoothstep",
+                "fwidth" or "FWidth" => "Fwidth",
+                _ => null
+            };
+            return suggestion is null ? message : $"{message}. Did you mean {suggestion}?";
+        }
         var errors = compilation.GetDiagnostics(cancellation).Where(static d => d.Severity == DiagnosticSeverity.Error)
-            .Select(d => Mapped(d.Id, d.GetMessage(), d.Location.SourceSpan.Start, d.Location.SourceSpan.Length)).ToArray();
+            .Select(d => Mapped(d.Id, DiagnosticMessage(d), d.Location.SourceSpan.Start, d.Location.SourceSpan.Length)).ToArray();
         if (errors.Length != 0)
         {
             return ShaderCompilation.Failure(errors);

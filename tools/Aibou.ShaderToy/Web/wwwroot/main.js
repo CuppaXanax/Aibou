@@ -8,7 +8,9 @@ await gpu.initWebGpu(canvas);
 state.gpuDevice.lost.then(info => {
     if (info.reason !== 'destroyed') {
         console.warn('WebGPU lost; recreating the browser runtime', info.message);
-        location.reload();
+        const safe = new URL(location.href);
+        safe.searchParams.set('quarantined', '1');
+        location.replace(safe.href);
     }
 });
 const runtime = await dotnet.create();
@@ -16,6 +18,19 @@ let worker;
 runtime.setModuleImports('shaderToy', {
     validate: gpu.warmupPipelines,
     verify: () => new URLSearchParams(location.search).has('verify-live'),
+    quarantined() {
+        const url = new URL(location.href);
+        if (!url.searchParams.has('quarantined')) return false;
+        url.searchParams.delete('quarantined');
+        history.replaceState(null, '', url);
+        return true;
+    },
+    options() {
+        const query = new URLSearchParams(location.search);
+        const args = ['theme', 'showcase', 'time'].filter(key => query.has(key)).map(key => `--${key}=${query.get(key)}`);
+        if (query.has('gallery')) args.push('--gallery');
+        return args;
+    },
     restore() {
         if (new URLSearchParams(location.search).has('verify-live')) return null;
         try { return sessionStorage.getItem('shaderToy.document'); }

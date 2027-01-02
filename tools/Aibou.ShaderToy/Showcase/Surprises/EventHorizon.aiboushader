@@ -1,0 +1,11 @@
+{
+  "Title": "Event Horizon",
+  "Description": "Light bends around a black hole: every pixel integrates its own curved ray. Drag to orbit.",
+  "Tags": [
+    "raymarch",
+    "relativity",
+    "bloom",
+    "HDR"
+  ],
+  "SourceFile": "EventHorizon.cs"
+}

@@ -80,6 +80,10 @@ internal sealed class CanvasContext(RhiPresenter presenter, PixelSize size, doub
             if (gradient is IRadialGradientBrush radial)
             {
                 var center = radial.Center.ToPixels(bounds).Value();
+                if (radial.GradientOrigin.ToPixels(bounds) != radial.Center.ToPixels(bounds))
+                {
+                    return UnsupportedBrush("Off-centre radial gradient");
+                }
                 float rx = (float)radial.RadiusX.ToValue(bounds.Width);
                 float ry = (float)radial.RadiusY.ToValue(bounds.Height);
                 return DrawingBrush.RadialGradient(center, rx, stops, mode,
@@ -114,7 +118,13 @@ internal sealed class CanvasContext(RhiPresenter presenter, PixelSize size, doub
                 _ => DrawingExtendMode.Mirror
             }, opacity);
         }
-        return DrawingBrush.Solid(DrawingColor.Transparent);
+        return UnsupportedBrush(brush.GetType().Name);
+    }
+
+    private static DrawingBrush UnsupportedBrush(string name)
+    {
+        Console.Error.WriteLine($"Unsupported Avalonia brush: {name}; drawing magenta.");
+        return DrawingBrush.Solid(new DrawingColor(1, 0, 1));
     }
 
     public void Clear(Color color) => _commands.Clear(Convert(color));
@@ -275,8 +285,8 @@ internal sealed class CanvasContext(RhiPresenter presenter, PixelSize size, doub
         _commands.DrawImage(((RhiBitmap)bitmap).Image, source.Value(), destination.Value(), (float)opacity);
     public void DrawBitmap(IBitmapImpl bitmap, IBrush mask, Rect source, Rect destination)
     {
-        PushOpacityMask(mask, source);
-        DrawBitmap(bitmap, 1, new Rect(0, 0, bitmap.PixelSize.Width, bitmap.PixelSize.Height), destination);
+        PushOpacityMask(mask, destination);
+        DrawBitmap(bitmap, 1, source, destination);
         PopOpacityMask();
     }
     public IDrawingContextLayerImpl CreateLayer(PixelSize layerSize) =>

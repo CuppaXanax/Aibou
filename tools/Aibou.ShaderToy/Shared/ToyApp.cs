@@ -3,6 +3,7 @@ using Aibou.Avalonia.Rhi;
 using Aibou.RHI;
 using Aibou.ShaderToy.Compiler;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
@@ -20,8 +21,11 @@ using StbImageSharp;
 
 namespace Aibou.ShaderToy;
 
-public sealed class ToyApp : Application, IDisposable
+public sealed partial class ToyApp : Application, IDisposable
 {
+    public LaunchOptions Launch { get; init; } = new(null, null, null);
+    public Func<string, int, CancellationToken, Task<string[]>>? Complete { get; init; }
+    public Action? SwitchBackend { get; init; }
     private readonly RhiPresenter _presenter = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private IRHIDevice _device;
@@ -29,27 +33,33 @@ public sealed class ToyApp : Application, IDisposable
     private readonly IShaderCompiler _compiler;
     private Playback _source;
     private readonly EditQueue<Candidate> _edits;
-    private sealed record Candidate(PreparedShader Prepared, LiveShader? Shader)
+    private sealed record Candidate(string Source, PreparedShader Prepared, LiveShader? Shader)
     {
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000",
             Justification = "Ownership passes to Playback on publication; discarded or failed candidates release the shader.")]
-        public static Candidate Create(IRHIDevice device, PreparedShader prepared) =>
-            new(prepared, prepared.Document.Success ? new LiveShader(device, prepared) : null);
+        public static Candidate Create(IRHIDevice device, string text, PreparedShader prepared) =>
+            new(text, prepared, prepared.Document.Success ? new LiveShader(device, prepared) : null);
     }
-    private PreparedShader? _lastGood;
+    private const string SafeSource = "static Float4 Image(Float2 uv) { return new Float4(0.05f, 0.09f, 0.16f, 1f); }";
+    private readonly HashSet<string> _quarantined = new(StringComparer.Ordinal);
+    private string? _running;
+    public bool StartQuarantined { get; init; }
     private TextEditor _editor = null!;
     private nint _handle;
     private readonly StackPanel _parameters = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private TextBlock _status = null!;
+    private PixelSize _reportedSize;
+    private bool _showLive;
     private readonly RhiViewport _viewport = new();
     private readonly Canvas _points = new();
     private readonly Dictionary<string, float[]> _values = new(StringComparer.Ordinal);
-    private string SerializeDocument() => new ShaderDocument(_editor.Text, _values).Save();
+    private string SerializeDocument() => (_metadata with { Source = _editor.Text, Values = _values }).Save();
     private readonly FrameChart _chart = new() { IsVisible = false };
     private long _edited;
     private long _published;
     private long _frames;
     private long _allocated;
+    private readonly long[] _samples = new long[120];
     private long _compileStart;
     private long _animationBytes;
     public IShaderCompilerService Translation { get; init; } = new ShaderCompilerService();
@@ -72,6 +82,7 @@ public sealed class ToyApp : Application, IDisposable
     private int _verification;
     private Task<int>? _firstPixel;
     private Task<int>? _feedbackPixel;
+    private int _pausedRed;
     private string? _original;
 
     public ToyApp(Func<IRHIDevice> createDevice, IShaderCompiler compiler)
@@ -100,17 +111,22 @@ public sealed class ToyApp : Application, IDisposable
             _device = _createDevice();
             _source = new Playback(_device);
             _presenter.Attach(_device, _compiler, _handle, _source);
-            if (_lastGood is { } previous)
-            {
-                Publish(Candidate.Create(_device, previous));
-            }
-            _edits.Submit(_editor.Text);
+            Quarantine(_running ?? _editor.Text);
             _viewport.InvalidateVisual();
         }
         catch (Exception error)
         {
             Error("GPU recovery failed: " + error.Message);
         }
+    }
+
+    private void Quarantine(string source)
+    {
+        _quarantined.Add(source);
+        SaveWorkspace();
+        _edited = Stopwatch.GetTimestamp();
+        _edits.Submit(SafeSource);
+        Error("GPU lost. Shader quarantined; running a safe colour. Edit the shader to try again.");
     }
 
     private async Task<Candidate> PrepareAsync(string text, CancellationToken cancellation)
@@ -126,9 +142,9 @@ public sealed class ToyApp : Application, IDisposable
         {
             if (prepared.Document.Success && ValidatePipelines is { } validate)
             {
-                await validate(() => candidate = Candidate.Create(_device, prepared));
+                await validate(() => candidate = Candidate.Create(_device, text, prepared));
             }
-            return candidate ?? Candidate.Create(_device, prepared);
+            return candidate ?? Candidate.Create(_device, text, prepared);
         }
         catch
         {
@@ -139,31 +155,41 @@ public sealed class ToyApp : Application, IDisposable
 
     private void Error(string message)
     {
+        _showLive = false;
         _status.Text = message;
-        _status.Foreground = Brush.Parse("#FF9595");
+        _status.Foreground = _light ? Brushes.DarkRed : Brush.Parse("#FF9595");
         Console.WriteLine($"Compile failed: {message}");
     }
 
     private void Publish(Candidate candidate)
     {
         var prepared = candidate.Prepared;
+        ShowProblems(prepared.Document);
         if (prepared.Document.Problems is [var problem, ..])
         {
             Error($"{problem.Line}:{problem.Column}  {problem.Id}  {problem.Message}");
             return;
         }
         var shader = candidate.Shader!;
-        _lastGood = prepared;
+        _running = candidate.Source;
         _source.Publish(shader);
+        if (Launch.Time is { } seconds && !VerifyLive)
+        {
+            _source.Seek(seconds);
+            _source.Paused = true;
+        }
         _published = _edited;
         _frames = 0;
-        _status.Text = $"Live  /  {_device.BackendName}  /  {prepared.Document.Entries.Length - 1} passes";
-        _status.Foreground = Brush.Parse("#78E9D3");
+        _showLive = true;
+        LiveStatus();
+        _status.Foreground = Accent;
         Console.WriteLine($"Compiled revision {_edits.Revision} in {Stopwatch.GetElapsedTime(_compileStart).TotalMilliseconds:F2} ms");
         _parameters.Children.Clear();
         _points.Children.Clear();
         foreach (var parameter in shader.Document.Parameters)
         {
+            Border? swatch = null;
+            TextBlock? point = null;
             if (_values.TryGetValue(parameter.Name, out var remembered) && remembered.Length == parameter.Initial.Length)
             {
                 for (int i = 0; i < remembered.Length; i++)
@@ -171,17 +197,43 @@ public sealed class ToyApp : Application, IDisposable
                     shader.Value(parameter)[i] = Math.Clamp(remembered[i], parameter.Minimum, parameter.Maximum);
                 }
             }
+            void UpdatePreview()
+            {
+                var value = shader.Value(parameter);
+                if (swatch is not null)
+                {
+                    static byte Byte(float component) => (byte)MathF.Round(component * 255);
+                    swatch.Background = new SolidColorBrush(Color.FromArgb(Byte(value[3]), Byte(value[0]), Byte(value[1]), Byte(value[2])));
+                }
+                if (point is not null)
+                {
+                    point.Text = $"{value[0]:F2}, {value[1]:F2}";
+                }
+            }
             void Changed()
             {
                 _values[parameter.Name] = shader.Value(parameter).ToArray();
-                StoreSource?.Invoke(SerializeDocument());
+                UpdatePreview();
+                Edited();
                 _source.Invalidate();
             }
-            _parameters.Children.Add(Label(parameter.Name, "#CDD6F8", 13));
+            _parameters.Children.Add(new TextBlock { Text = parameter.Name, FontWeight = FontWeight.SemiBold,
+                Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            if (parameter.Kind == ParameterKind.Colour)
+            {
+                swatch = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(5),
+                    BorderThickness = new Thickness(1), BorderBrush = Brushes.SlateGray, VerticalAlignment = VerticalAlignment.Center };
+                _parameters.Children.Add(swatch);
+                UpdatePreview();
+            }
             if (parameter.Kind == ParameterKind.Point)
             {
+                point = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+                _parameters.Children.Add(point);
+                UpdatePreview();
                 var handle = new Border
                 {
+                    Focusable = true,
                     Width = 16,
                     Height = 16,
                     CornerRadius = new CornerRadius(8),
@@ -190,6 +242,19 @@ public sealed class ToyApp : Application, IDisposable
                     Background = Brush.Parse("#802B4564")
                 };
                 ToolTip.SetTip(handle, parameter.Name);
+                AutomationProperties.SetName(handle, parameter.Name + " point, move with arrow keys");
+                handle.KeyDown += (_, args) =>
+                {
+                    if (args.Key is Key.Left or Key.Right or Key.Up or Key.Down)
+                    {
+                        int axis = args.Key is Key.Up or Key.Down ? 1 : 0;
+                        float amount = args.Key is Key.Left or Key.Up ? -0.01f : 0.01f;
+                        shader.Value(parameter)[axis] = Math.Clamp(shader.Value(parameter)[axis] + amount, 0, 1);
+                        Changed();
+                        PositionPoints();
+                        args.Handled = true;
+                    }
+                };
                 handle.PointerPressed += (_, args) => args.Pointer.Capture(handle);
                 handle.PointerReleased += (_, args) => args.Pointer.Capture(null);
                 handle.PointerMoved += (_, args) =>
@@ -211,6 +276,7 @@ public sealed class ToyApp : Application, IDisposable
             if (parameter.Kind == ParameterKind.Toggle)
             {
                 var check = new CheckBox { IsChecked = shader.Value(parameter)[0] != 0 };
+                AutomationProperties.SetName(check, parameter.Name);
                 check.IsCheckedChanged += (_, _) =>
                 {
                     shader.Value(parameter)[0] = check.IsChecked == true ? 1 : 0;
@@ -227,22 +293,44 @@ public sealed class ToyApp : Application, IDisposable
                     Minimum = parameter.Minimum,
                     Maximum = parameter.Maximum,
                     Value = shader.Value(parameter)[i],
-                    Width = parameter.Kind == ParameterKind.Colour ? 62 : 100
+                    Width = parameter.Kind == ParameterKind.Colour ? 56 : 100
                 };
+                AutomationProperties.SetName(slider,
+                    parameter.Kind == ParameterKind.Colour ? $"{parameter.Name} {"RGBA"[i]}" : parameter.Name);
                 if (parameter.Kind == ParameterKind.Colour)
                 {
-                    ToolTip.SetTip(slider, "RGBA"[i].ToString());
-                    slider.Foreground = i switch { 0 => Brushes.IndianRed, 1 => Brushes.LightGreen, 2 => Brushes.LightBlue, _ => Brushes.White };
+                    _parameters.Children.Add(new TextBlock { Text = "RGBA"[i].ToString(), FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
+                    slider.Foreground = i switch { 0 => Brushes.IndianRed, 1 => Brushes.MediumSeaGreen, 2 => Brushes.DodgerBlue, _ => Brushes.SlateGray };
                 }
+                ToolTip.SetTip(slider, $"{parameter.Name} · double click to reset");
+                slider.DoubleTapped += (_, _) => slider.Value = parameter.Initial[component];
                 slider.ValueChanged += (_, _) =>
                 {
                     shader.Value(parameter)[component] = (float)slider.Value;
                     Changed();
                 };
                 _parameters.Children.Add(slider);
+                if (parameter.Kind == ParameterKind.Slider)
+                {
+                    var value = new TextBlock { Text = $"{slider.Value:F2}", Width = 48, VerticalAlignment = VerticalAlignment.Center };
+                    slider.ValueChanged += (_, _) => value.Text = $"{slider.Value:F2}";
+                    _parameters.Children.Add(value);
+                }
             }
         }
         PositionPoints();
+        if (_running == SafeSource && _quarantined.Count != 0)
+        {
+            Error("GPU lost. Shader quarantined; running a safe colour. Edit the shader to try again.");
+        }
+    }
+
+    private void LiveStatus()
+    {
+        _reportedSize = _presenter.ViewportSize;
+        int passes = _source.Shader!.Document.Entries.Length - 1;
+        string resolution = _reportedSize.Width > 0 ? $"   /   {_reportedSize.Width} × {_reportedSize.Height}" : "";
+        _status.Text = $"Live   /   {_device.BackendName}   /   {passes} {(passes == 1 ? "pass" : "passes")}{resolution}   /   Ctrl+Shift+P  Commands";
     }
 
     private void PositionPoints()
@@ -286,14 +374,23 @@ public sealed class ToyApp : Application, IDisposable
             _window = new Window
             {
                 Title = "Aibou ShaderToy  /  " + _device.BackendName,
-                Width = 1060,
-                Height = 600,
+                Width = 1280,
+                Height = 760,
                 MinWidth = 640,
                 MinHeight = 380,
                 Content = content
             };
             handle = _window.TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("Missing native window.");
             desktop.MainWindow = _window;
+            desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            _window.Closing += (_, args) =>
+            {
+                if (!args.Cancel)
+                {
+                    // Tear down Vulkan's Xlib surface while its native window still exists.
+                    Dispose();
+                }
+            };
             _window.Closed += (_, _) => _timer.Stop();
         }
         else if (ApplicationLifetime is ISingleViewApplicationLifetime browser)
@@ -316,11 +413,16 @@ public sealed class ToyApp : Application, IDisposable
         if (_window is null || (_window.IsVisible && _window.WindowState != WindowState.Minimized))
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
-            if (!_presenter.Animate())
+            bool animated = _presenter.Animate();
+            if (!animated && !(_source.Paused && _source.Shader is not null && (CapturePath is not null || VerifyLive)))
             {
                 return;
             }
             _animationBytes += GC.GetAllocatedBytesForCurrentThread() - before;
+            if (_showLive && _reportedSize != _presenter.ViewportSize)
+            {
+                LiveStatus();
+            }
             _chart.Record(_device.LastGpuFrameTimeMs);
             if (_published != 0)
             {
@@ -343,11 +445,18 @@ public sealed class ToyApp : Application, IDisposable
                 _presenter.NotifyDeviceLost();
                 return;
             }
-            if (!_captured && CapturePath is { } path && (!VerifyLive || _verification == 4) && _frames >= 12)
+            if (!_captured && CapturePath is { } path && (!VerifyLive || _verification == 4) && _frames >= (Launch.Frames ?? (VerifyEditor ? 181 : 12)))
             {
                 _captured = true;
                 using var output = File.Create(path);
-                _presenter.SaveWindowPng(output);
+                if (Launch.Showcase is not null)
+                {
+                    _presenter.SaveViewportPng(output);
+                }
+                else
+                {
+                    _presenter.SaveWindowPng(output);
+                }
                 Console.WriteLine("Captured " + path);
                 Dispatcher.UIThread.Post(() => _window?.Close());
             }
@@ -356,10 +465,19 @@ public sealed class ToyApp : Application, IDisposable
                 _allocated = GC.GetAllocatedBytesForCurrentThread();
                 _animationBytes = 0;
             }
-            else if (_frames == 180)
+            else if (_frames is > 60 and <= 180)
             {
                 long bytes = GC.GetAllocatedBytesForCurrentThread() - _allocated;
-                Console.WriteLine($"UI thread steady-state: {bytes / 120.0:F2} B/frame; Animate: {_animationBytes / 120.0:F2} B/frame (120 frames)");
+                _samples[_frames - 61] = bytes;
+                if (_frames == 180)
+                {
+                    for (int i = 119; i > 0; i--)
+                    {
+                        _samples[i] -= _samples[i - 1];
+                    }
+                    Array.Sort(_samples);
+                    Console.WriteLine($"UI thread steady-state: {bytes / 120.0:F2} B/frame; Animate: {_animationBytes / 120.0:F2} B/frame (120 frames); median={_samples[60]}, p95={_samples[114]}, max={_samples[119]}");
+                }
             }
             if (!_reported)
             {
@@ -413,11 +531,17 @@ public sealed class ToyApp : Application, IDisposable
             }
             _verification++;
             _editor.Text = """
-                static Float4 BufferA(Float2 uv) { return A.SampleLevel(Linear, uv, 0f) * 0.5f + new Float4(0.5f, 0f, 0f, 0.5f); }
+                [Slider(0f, 2f, 0f)] public float Probe;
+                static Float4 BufferA(Float2 uv) { return A.SampleLevel(Linear, uv, 0f) + new Float4(1f, 0f, 0f, 0f); }
                 static Float4 BufferB(Float2 uv) { return A.SampleLevel(Linear, uv, 0f); }
                 static Float4 BufferC(Float2 uv) { return B.SampleLevel(Linear, uv, 0f); }
                 static Float4 BufferD(Float2 uv) { return C.SampleLevel(Linear, uv, 0f); }
-                static Float4 Image(Float2 uv) { return D.SampleLevel(Linear, uv, 0f); }
+                static Float4 Image(Float2 uv)
+                {
+                    float x = D.SampleLevel(Linear, uv, 0f).x;
+                    float result = U.Probe == 0f ? x * 0.5f : Frac(x / 16f) * 0.5f + U.Probe * 0.125f;
+                    return new Float4(result, 0f, 0f, 1f);
+                }
                 """;
         }
         else if (_verification == 2 && _edits.Completion.IsCompleted)
@@ -440,8 +564,33 @@ public sealed class ToyApp : Application, IDisposable
             {
                 throw new InvalidOperationException($"Feedback failed: expected red >= 240, got {red}.");
             }
-            Console.WriteLine($"Feedback pixel: red={red}");
-            _verification++;
+            Console.WriteLine($"HDR feedback pixel: red={red}");
+            _source.Paused = true;
+            _verification = 5;
+            Probe(1);
+        }
+        else if (_verification is 5 or 6)
+        {
+            _feedbackPixel ??= ReadRedAsync(0);
+            if (!_feedbackPixel.IsCompleted)
+            {
+                return;
+            }
+            int red = _feedbackPixel.GetAwaiter().GetResult();
+            if (_verification == 5)
+            {
+                _pausedRed = red;
+                _verification = 6;
+                Probe(2);
+                return;
+            }
+            if (red - _pausedRed is < 31 or > 33)
+            {
+                throw new InvalidOperationException($"Paused history advanced: red {_pausedRed} -> {red}.");
+            }
+            Console.WriteLine($"Paused parameter redraw: red {_pausedRed} -> {red}; history stable.");
+            _source.Paused = false;
+            _verification = 3;
             _editor.Text = _original!;
         }
         else if (_verification == 3 && _edits.Completion.IsCompleted)
@@ -453,18 +602,19 @@ public sealed class ToyApp : Application, IDisposable
             _verification++;
             Console.WriteLine("Live verification passed: error, last good, four buffers, recovery.");
         }
+
+        void Probe(float value)
+        {
+            var shader = _source.Shader!;
+            shader.Value(shader.Document.Parameters[0])[0] = value;
+            _feedbackPixel = null;
+            _source.Invalidate();
+        }
     }
 
     private Control CreateContent()
     {
-        var root = new Grid
-        {
-            RowDefinitions = new("48,*,44,34"),
-            ColumnDefinitions = new("44*,56*"),
-            Background = Brush.Parse("#101423")
-        };
-        using var stream = typeof(ToyApp).Assembly.GetManifestResourceStream("Aurora.cs")!;
-        using var reader = new StreamReader(stream);
+        var root = _root;
         var editor = _editor = new TextEditor
         {
             FontFamily = new FontFamily("JetBrains Mono"),
@@ -472,38 +622,15 @@ public sealed class ToyApp : Application, IDisposable
             Foreground = Brush.Parse("#CCDBFF"),
             Background = Brush.Parse("#151B2C"),
             ShowLineNumbers = true,
-            Padding = new Thickness(12, 18),
-            Text = reader.ReadToEnd()
+            Padding = new Thickness(8, 12)
         };
-        if (RestoreSource?.Invoke() is { } saved)
-        {
-            RestoreDocument(ShaderDocument.Load(saved));
-        }
-        void RestoreDocument(ShaderDocument document)
-        {
-            _values.Clear();
-            foreach (var value in document.Values)
-            {
-                _values.Add(value.Key, value.Value);
-            }
-            editor.Text = document.Source;
-        }
-        void Submit()
-        {
-            _edited = Stopwatch.GetTimestamp();
-            _status.Text = "Compiling…";
-            StoreSource?.Invoke(SerializeDocument());
-            _edits.Submit(editor.Text);
-        }
-        editor.TextChanged += (_, _) => Submit();
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         void ActionButton(string text, Action<Button> action)
         {
-            var button = new Button { Content = text };
-            button.Click += (_, _) => action(button);
+            var button = Tool(text, action);
             actions.Children.Add(button);
         }
-        ActionButton("Pause", button =>
+        ActionButton(Launch.Time is null ? "Pause" : "Play", button =>
         {
             _source.Paused = !_source.Paused;
             button.Content = _source.Paused ? "Play" : "Pause";
@@ -514,18 +641,19 @@ public sealed class ToyApp : Application, IDisposable
             ((Button)actions.Children[0]).Content = "Play";
         });
         ActionButton("Reset", _ => _source.Seek(0));
-        ActionButton("Speed", button =>
+        ActionButton("1×", button =>
         {
             _source.Speed = _source.Speed >= 2 ? 0.25f : _source.Speed * 2;
             button.Content = $"{_source.Speed}×";
         });
-        ActionButton("Scale", button =>
+        ActionButton("100%", button =>
         {
             _presenter.ResolutionScale = _presenter.ResolutionScale <= 0.25 ? 1 : _presenter.ResolutionScale / 2;
             button.Content = $"{_presenter.ResolutionScale:P0}";
             _viewport.InvalidateVisual();
         });
         var scrub = new Slider { Minimum = 0, Maximum = 120, Width = 100 };
+        AutomationProperties.SetName(scrub, "Seek time");
         scrub.ValueChanged += (_, _) => _source.Seek(scrub.Value);
         actions.Children.Add(scrub);
         ActionButton("Full", _ =>
@@ -542,8 +670,6 @@ public sealed class ToyApp : Application, IDisposable
         ActionButton("Image", button => _ = LoadPictureAsync());
         ActionButton("PNG", button => _ = CaptureAsync());
         ActionButton("Stats", _ => _chart.IsVisible = !_chart.IsVisible);
-        ActionButton("Open", button => _ = DocumentAsync(save: false));
-        ActionButton("Save", button => _ = DocumentAsync(save: true));
         void Pointer(object? sender, PointerEventArgs args)
         {
             var point = args.GetCurrentPoint(_viewport);
@@ -566,86 +692,44 @@ public sealed class ToyApp : Application, IDisposable
         _viewport.PointerPressed += Pointer;
         _viewport.PointerMoved += Pointer;
         _viewport.PointerReleased += Pointer;
-        var toolbar = new DockPanel { Margin = new Thickness(8, 0) };
-        toolbar.Children.Add(Label("AIBOU  /  ShaderToy    ", "#A9F3EC", 17));
-        toolbar.Children.Add(new ScrollViewer
-        {
-            Content = actions,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
-        });
-        Grid.SetColumnSpan(toolbar, 2);
-        Add(toolbar, 0, 0);
-        Add(editor, 1, 0);
-        Add(_viewport, 1, 1);
         _points.SizeChanged += (_, _) => PositionPoints();
-        Add(_points, 1, 1);
-        Add(_chart, 1, 1);
-        var controls = new ScrollViewer
-        {
-            Content = _parameters,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
-        };
-        Grid.SetColumnSpan(controls, 2);
-        Add(controls, 2, 0);
         _status = Label("Starting…", "#78E9D3", 13);
-        Grid.SetColumnSpan(_status, 2);
-        Add(_status, 3, 0);
+        BuildShell(actions);
         root.Loaded += (_, _) =>
         {
-            Submit();
+            if (StartQuarantined)
+            {
+                Quarantine(editor.Text);
+            }
+            else
+            {
+                Submit();
+            }
             editor.TextArea.Focus();
             if (VerifyEditor)
             {
-                Dispatcher.UIThread.Post(() => VerifyEditing(editor), DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(async () =>
+                {
+                    VerifyEditing(editor);
+                    if (Complete is { } complete)
+                    {
+                        const string probe = "static Float4 Image(Float2 uv) { return U.; }";
+                        var names = await Task.Run(() => complete(probe, probe.IndexOf("U.", StringComparison.Ordinal) + 2, CancellationToken.None));
+                        if (!names.Contains("Time"))
+                        {
+                            throw new InvalidOperationException("Roslyn completion did not find U.Time.");
+                        }
+                        Console.WriteLine("Roslyn desktop completion: U.Time passed.");
+                    }
+                }, DispatcherPriority.Background);
             }
         };
-        return root;
-
-        async Task DocumentAsync(bool save)
+        _shell.Children.Add(root);
+        if (Launch.Gallery)
         {
-            try
-            {
-                var storage = TopLevel.GetTopLevel(_viewport)!.StorageProvider;
-                var type = new FilePickerFileType("ShaderToy") { Patterns = ["*.aiboushader"] };
-                if (save)
-                {
-                    using var file = await storage.SaveFilePickerAsync(new()
-                    {
-                        SuggestedFileName = "shader.aiboushader",
-                        DefaultExtension = "aiboushader",
-                        FileTypeChoices = [type]
-                    });
-                    if (file is not null)
-                    {
-                        await using var output = await file.OpenWriteAsync();
-                        if (output.CanSeek)
-                        {
-                            output.SetLength(0);
-                        }
-                        await using var writer = new StreamWriter(output);
-                        await writer.WriteAsync(SerializeDocument());
-                    }
-                }
-                else
-                {
-                    var files = await storage.OpenFilePickerAsync(new() { AllowMultiple = false, FileTypeFilter = [type] });
-                    if (files.Count != 0)
-                    {
-                        using var file = files[0];
-                        await using var input = await file.OpenReadAsync();
-                        using var document = new StreamReader(input);
-                        RestoreDocument(ShaderDocument.Load(await document.ReadToEndAsync()));
-                        Submit();
-                    }
-                }
-            }
-            catch (Exception error)
-            {
-                Error("Document: " + error.Message);
-            }
+            _shell.Loaded += (_, _) => Dispatcher.UIThread.Post(() => Palette(true), DispatcherPriority.Background);
         }
+        return _shell;
 
         async Task LoadPictureAsync()
         {
@@ -702,16 +786,6 @@ public sealed class ToyApp : Application, IDisposable
                 Error("Capture: " + error.Message);
             }
         }
-        void Add(Control control, int row, int column)
-        {
-            Grid.SetRow(control, row);
-            Grid.SetColumn(control, column);
-            if (control is TextBlock)
-            {
-                control.Margin = new Thickness(20, 0);
-            }
-            root.Children.Add(control);
-        }
     }
 
     private static void VerifyEditing(TextEditor editor)
@@ -721,10 +795,12 @@ public sealed class ToyApp : Application, IDisposable
         editor.CaretOffset = original.Length;
         editor.TextArea.RaiseEvent(new TextInputEventArgs { RoutedEvent = InputElement.TextInputEvent, Text = suffix });
         if (editor.Text != original + suffix || !editor.Undo() || editor.Text != original ||
-            !editor.Redo() || editor.Text != original + suffix)
+            !editor.Redo() || editor.Text != original + suffix || !editor.Undo() || editor.Text != original)
         {
             throw new InvalidOperationException("AvaloniaEdit text input, undo or redo failed.");
         }
+        editor.CaretOffset = 0;
+        editor.ScrollToHome();
         Console.WriteLine("AvaloniaEdit: routed text input, undo and redo passed.");
     }
 
@@ -748,12 +824,15 @@ public sealed class ToyApp : Application, IDisposable
     {
         if (!_disposed)
         {
+            SaveWorkspace();
             _disposed = true;
             _timer.Stop();
+            Dismiss();
             _ = _edits.DisposeAsync().AsTask();
             _presenter.Dispose();
             _source.Dispose();
             _device.Dispose();
+            Console.WriteLine("GPU shutdown complete.");
         }
     }
 }

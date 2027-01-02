@@ -13,6 +13,8 @@ using var app = new ToyApp(CreateDevice, compiler)
 {
     Translation = new BrowserCompiler(),
     VerifyLive = BrowserCompiler.Verify(),
+    StartQuarantined = BrowserCompiler.Quarantined(),
+    Launch = LaunchOptions.Parse(BrowserCompiler.Options()),
     ValidatePipelines = BrowserCompiler.Validate,
     RestoreSource = BrowserCompiler.Restore,
     StoreSource = BrowserCompiler.Store,

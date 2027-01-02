@@ -63,6 +63,8 @@ namespace Aibou.Shaders.Generator
                     return OutTarget(op);
                 case IParenthesizedOperation parenthesized:
                     return Translate(parenthesized.Operand);
+                case IArrayElementReferenceOperation { ArrayReference: ILocalReferenceOperation localArray } access when access.Indices.Length == 1:
+                    return Translate(localArray) + "[" + Translate(access.Indices[0]) + "]";
                 case IArrayCreationOperation:
                     Unsupported("Arrays cannot be allocated in shader code (heap allocation); use stackalloc with Span<T>", op);
                     return "error";
@@ -758,6 +760,7 @@ namespace Aibou.Shaders.Generator
         private static readonly Dictionary<string, (string Hlsl, string Wgsl)> s_intrinsics = new(StringComparer.Ordinal)
         {
             ["Abs"] = ("abs", "abs"),
+            ["Refract"] = ("refract", "refract"),
             ["Floor"] = ("floor", "floor"),
             ["Ceil"] = ("ceil", "ceil"),
             ["Frac"] = ("frac", "fract"),
@@ -808,6 +811,8 @@ namespace Aibou.Shaders.Generator
             {
                 case "Mul":
                     return IsHlsl ? "mul(" + values[0] + ", " + values[1] + ")" : Paren(values[0]) + " * " + Paren(values[1]);
+                case "Mod":
+                    return "(" + Paren(values[0]) + " - " + Paren(values[1]) + " * floor(" + Paren(values[0]) + " / " + Paren(values[1]) + "))";
                 case "Select":
                     return IsHlsl
                         ? "(" + Paren(values[0]) + " ? " + Paren(values[1]) + " : " + Paren(values[2]) + ")"

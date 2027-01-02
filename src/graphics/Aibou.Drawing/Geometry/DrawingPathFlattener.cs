@@ -31,7 +31,12 @@ public static class DrawingPathFlattener
                     }
 
                     current = path.Points.Span[pi++];
-                    contour.Add(current);
+                    // Tangent rounded corners have a zero-length intervening edge. Duplicate
+                    // vertices can prevent the ear clipper from triangulating the centre.
+                    if (contour[^1] != current)
+                    {
+                        contour.Add(current);
+                    }
                     break;
                 case DrawingPathVerb.QuadTo:
                     {

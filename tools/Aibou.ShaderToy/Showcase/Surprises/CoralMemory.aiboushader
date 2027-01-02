@@ -1,0 +1,11 @@
+{
+  "Title": "Coral Memory",
+  "Description": "Reaction-diffusion grows a reef, four steps a frame. Drag to plant coral; move the lamp.",
+  "Tags": [
+    "simulation",
+    "growth",
+    "feedback",
+    "mouse"
+  ],
+  "SourceFile": "CoralMemory.cs"
+}

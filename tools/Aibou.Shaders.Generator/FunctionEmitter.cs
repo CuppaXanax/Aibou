@@ -623,10 +623,31 @@ namespace Aibou.Shaders.Generator
             }
 
             IOperation? initializer = declarator.GetVariableInitializer()?.Value;
+            if (local.Type is IArrayTypeSymbol array)
+            {
+                if (array.Rank != 1 || initializer is not IArrayCreationOperation arrayCreation ||
+                    arrayCreation.DimensionSizes.Length != 1 ||
+                    arrayCreation.DimensionSizes[0].ConstantValue is not { HasValue: true, Value: int length } ||
+                    length is < 1 or > 4096 || !Ctx.Classify(array.ElementType).IsValue)
+                {
+                    Unsupported("Local arrays require one constant dimension (1–4096) and a shader value element type", declarator);
+                    return;
+                }
+                var values = new List<string>();
+                if (arrayCreation.Initializer is { } elements)
+                {
+                    foreach (var element in elements.ElementValues)
+                    {
+                        values.Add(Translate(element));
+                    }
+                }
+                WriteLocalArray(declarator, Ctx.Classify(array.ElementType), length, values);
+                return;
+            }
             if (declarator.Syntax is VariableDeclaratorSyntax { Initializer.Value: var initSyntax }
                 && (initSyntax is StackAllocArrayCreationExpressionSyntax || initSyntax is ImplicitStackAllocArrayCreationExpressionSyntax))
             {
-                EmitLocalArray(declarator, local, type, initSyntax);
+                EmitLocalArray(declarator, type, initSyntax);
                 return;
             }
 
@@ -712,7 +733,7 @@ namespace Aibou.Shaders.Generator
             }
         }
 
-        private void EmitLocalArray(IVariableDeclaratorOperation declarator, ILocalSymbol local, ShaderType type, ExpressionSyntax initSyntax)
+        private void EmitLocalArray(IVariableDeclaratorOperation declarator, ShaderType type, ExpressionSyntax initSyntax)
         {
             if (type.Kind != ShaderTypeKind.Span || type.Element is null || !type.Element.IsValue)
             {
@@ -757,8 +778,6 @@ namespace Aibou.Shaders.Generator
             }
 
             ShaderType element = type.Element;
-            string elementName = TypeName(element, declarator);
-            string name = DeclareName(local, local.Name);
             var values = new List<string>();
             if (elements is not null)
             {
@@ -785,6 +804,13 @@ namespace Aibou.Shaders.Generator
                 }
             }
 
+            WriteLocalArray(declarator, element, length, values);
+        }
+
+        private void WriteLocalArray(IVariableDeclaratorOperation declarator, ShaderType element, int length, List<string> values)
+        {
+            string elementName = TypeName(element, declarator);
+            string name = DeclareName(declarator.Symbol, declarator.Symbol.Name);
             FlushPre();
             string count = length.ToString(CultureInfo.InvariantCulture);
             if (IsHlsl)

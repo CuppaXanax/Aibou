@@ -51,6 +51,7 @@ internal sealed record PreparedShader(ShaderCompilation Document, RHIGraphicsPip
                 CullMode = RHICullMode.None,
                 DepthMode = RHIDepthMode.Disabled,
                 DepthTargetFormat = RHIFormat.Unknown,
+                ColorTargetFormats = [slot == 4 ? RHIFormat.R8G8B8A8_UNorm : RHIFormat.R16G16B16A16_Float],
                 DebugName = pixel.Name
             };
         }
@@ -128,7 +129,7 @@ internal sealed class LiveShader : IDisposable
             {
                 continue;
             }
-            var texture = _device.CreateTexture(new((uint)size.Width, (uint)size.Height, RHIFormat.R8G8B8A8_UNorm,
+            var texture = _device.CreateTexture(new((uint)size.Width, (uint)size.Height, RHIFormat.R16G16B16A16_Float,
                 RHITextureUsage.RenderTarget | RHITextureUsage.ShaderResource, DebugName: "ShaderToyFeedback"));
             _history[i] = texture;
             commands.SetRenderTargets([texture]);
@@ -147,13 +148,14 @@ internal sealed class LiveShader : IDisposable
 
     public void Render(IRHICommandList commands, RHITextureHandle target, PixelSize size, Playback clock)
     {
+        bool advance = _size != size || clock.AdvanceHistory;
         if (size != _size)
         {
             Resize(commands, size);
         }
         clock.Write(_constants, size);
-        int write = 4 - _read;
-        for (int i = 0; i < _handles.Length; i++)
+        int write = advance ? 4 - _read : _read;
+        for (int i = advance ? 0 : 4; i < _handles.Length; i++)
         {
             if (!_handles[i].IsValid)
             {
@@ -224,6 +226,7 @@ internal sealed class Playback : IRhiViewportSource, IDisposable
     private double _seconds;
     private uint _frame;
     private bool _step;
+    private bool _initial = true;
     private bool _dirty = true;
     private bool _disposed;
     public LiveShader? Shader { get; private set; }
@@ -296,6 +299,7 @@ internal sealed class Playback : IRhiViewportSource, IDisposable
     public void Seek(double seconds)
     {
         _seconds = Math.Max(0, seconds);
+        _initial = true;
         _frame = 0;
         _previous = 0;
         Shader?.Reset();
@@ -309,6 +313,7 @@ internal sealed class Playback : IRhiViewportSource, IDisposable
         _step = true;
     }
     public double Seconds => _seconds;
+    public bool AdvanceHistory => !Paused || _step || _initial;
     public bool NeedsFrame => Shader is not null && (!Paused || _dirty || _step);
     public void Draw(IRHICommandList commands, RHITextureHandle target, PixelSize size)
     {
@@ -335,6 +340,7 @@ internal sealed class Playback : IRhiViewportSource, IDisposable
             _step = false;
         }
         _seconds += delta;
+        _initial = false;
         _dirty = false;
         var date = DateTime.Now;
         data[0] = size.Width;

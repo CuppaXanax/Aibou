@@ -51,6 +51,7 @@ export const state: WebGpuState = {
     fallbackBindGroup: null,
     fallbackBindGroupLayout: null,
     pendingEncoders: [],
+    pendingTextureDestruction: [],
     buffers: new Map<BufferHandle, GPUBuffer>(),
     bufferSizes: new Map<BufferHandle, number>(),
     textures: new Map<TextureHandle, GPUTexture>(),

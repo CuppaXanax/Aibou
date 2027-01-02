@@ -1,0 +1,6 @@
+{
+  "Title": "Echo",
+  "Description": "Draw a luminous trail with the mouse and a feedback buffer.",
+  "Tags": ["template", "feedback", "mouse"],
+  "Source": "[Slider(0.9f, 0.999f, 0.975f)] public float Persistence;\n\nstatic Float4 BufferA(Float2 uv)\n{\n    Float4 history = A.SampleLevel(Linear, uv, 0f);\n    Float2 p = uv - U.Mouse * U.InverseResolution;\n    float glow = Exp(-1200f * Dot(p, p));\n    return history * U.Persistence + new Float4(0.1f, 0.6f, 1f, 1f) * glow;\n}\n\nstatic Float4 Image(Float2 uv)\n{\n    return new Float4(A.SampleLevel(Linear, uv, 0f).xyz, 1f);\n}\n"
+}

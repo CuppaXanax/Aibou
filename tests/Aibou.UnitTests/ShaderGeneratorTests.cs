@@ -511,7 +511,7 @@ public sealed class ShaderGeneratorTests
     }
 
     [Fact]
-    public void HeapAllocation_ReportsAibou001()
+    public void DynamicArrayAllocation_ReportsAibou001()
     {
         GeneratorRun run = Run("""
             [AibouShader(Name = "Heap")]
@@ -521,7 +521,8 @@ public sealed class ShaderGeneratorTests
                 [return: SvTarget]
                 public static Float4 MainPS(PSIn position)
                 {
-                    float[] values = new float[4];
+                    int length = 4;
+                    float[] values = new float[length];
                     return new Float4(values[0], 0.0f, 0.0f, 1.0f);
                 }
             }

@@ -16,22 +16,41 @@ VulkanRHIDevice CreateDevice() => new(new VulkanRHIOptions
 });
 using var app = new ToyApp(CreateDevice, compiler)
 {
+    Launch = LaunchOptions.Parse(args),
+    Complete = DesktopCompletion.Complete,
     VerifyEditor = args.Contains("--verify-editor"),
     VerifyLive = args.Contains("--verify-live"),
     VerifyRecovery = args.Contains("--verify-recovery"),
     CapturePath = args.SingleOrDefault(static arg => arg.StartsWith("--capture=", StringComparison.Ordinal))?[10..]
 };
 app.Attaching += display.SetWindow;
-return app.Build().UseX11().With(new X11PlatformOptions
+int exitCode = app.Build().UseX11().With(new X11PlatformOptions
 {
     RenderingMode = [X11RenderingMode.Software],
     OverlayPopups = true,
     ShouldRenderOnUIThread = true
 }).StartWithClassicDesktopLifetime(args);
+Console.WriteLine("X11 dispatcher stopped.");
+app.Dispose();
+display.Dispose();
+if (Environment.GetEnvironmentVariable("WSL_DISTRO_NAME") is not null)
+{
+    // Mesa's WSL D3D12 driver can deadlock in its process-exit destructors, even
+    // after Vulkan and both X connections are closed. All owners have shut down.
+    Console.Out.Flush();
+    Console.Error.Flush();
+    XDisplay.ExitAfterShutdown(exitCode);
+}
+return exitCode;
 
 internal sealed partial class XDisplay : IDisposable
 {
-    private readonly nint _display = XOpenDisplay(0);
+    private nint _display = Open();
+    private static nint Open()
+    {
+        _ = XInitThreads();
+        return XOpenDisplay(0);
+    }
     private nint _window;
     public void SetWindow(nint window) => _window = window;
     public nint CreateSurface(nint instance)
@@ -53,6 +72,8 @@ internal sealed partial class XDisplay : IDisposable
         if (_display != 0)
         {
             _ = XCloseDisplay(_display);
+            _display = 0;
+            Console.WriteLine("Vulkan X11 connection closed.");
         }
     }
     [StructLayout(LayoutKind.Sequential)]
@@ -64,6 +85,10 @@ internal sealed partial class XDisplay : IDisposable
         public nint Display;
         public nint Window;
     }
+    [LibraryImport("libX11.so.6")]
+    private static partial int XInitThreads();
+    [LibraryImport("libc", EntryPoint = "_Exit")]
+    internal static partial void ExitAfterShutdown(int status);
     [LibraryImport("libX11.so.6")]
     private static partial nint XOpenDisplay(nint name);
     [LibraryImport("libX11.so.6")]

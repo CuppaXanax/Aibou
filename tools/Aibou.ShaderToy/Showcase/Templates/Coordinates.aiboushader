@@ -1,0 +1,6 @@
+{
+  "Title": "Coordinates",
+  "Description": "Start with a gradient in UV space.",
+  "Tags": ["template", "colour"],
+  "Source": "[Slider(0f, 1f, 0.65f)] public float Blue;\n\nstatic Float4 Image(Float2 uv)\n{\n    return new Float4(uv, U.Blue, 1f);\n}\n"
+}

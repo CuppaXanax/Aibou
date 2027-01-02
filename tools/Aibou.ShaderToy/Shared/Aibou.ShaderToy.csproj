@@ -8,6 +8,10 @@
     <Compile Include="..\..\..\src\graphics\Aibou.Rendering\Shaders\ShaderResourceLayout.cs" Link="Shaders\ShaderResourceLayout.cs" />
     <Compile Remove="Aurora.cs" />
     <EmbeddedResource Include="Aurora.cs" LogicalName="Aurora.cs" />
+    <EmbeddedResource Include="Aurora.png" LogicalName="Aurora.png" />
+    <EmbeddedResource Include="..\Showcase\**\*.aiboushader;..\Showcase\**\*.cs;..\Showcase\**\*.png" WithCulture="false">
+      <LogicalName>Gallery\%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
     <None Include="..\..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Murml.Fonts.JetBrainsMono" Version="[1.11.1]" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="[12.2.2]" />

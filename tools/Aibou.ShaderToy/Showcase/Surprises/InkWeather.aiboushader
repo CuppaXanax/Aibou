@@ -1,0 +1,11 @@
+{
+  "Title": "Ink Weather",
+  "Description": "A live fluid simulation with pressure, curl and glowing ink. Drag to stir it.",
+  "Tags": [
+    "simulation",
+    "fluid",
+    "feedback",
+    "mouse"
+  ],
+  "SourceFile": "InkWeather.cs"
+}

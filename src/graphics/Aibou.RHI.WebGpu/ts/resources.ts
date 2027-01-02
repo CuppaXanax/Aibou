@@ -468,7 +468,13 @@ export function createTexture(handle: number, width: number, height: number, for
 
 export function destroyTexture(handle: number) {
     const tex = state.textures.get(handle);
-    if (tex) { tex.destroy(); state.textures.delete(handle); }
+    if (tex) {
+        // A transient layer may be released after encoding but before Queue.submit.
+        // Remove its handle now; WebGPU only retains previously submitted uses.
+        if (state.pendingEncoders.length) state.pendingTextureDestruction.push(tex);
+        else tex.destroy();
+        state.textures.delete(handle);
+    }
     state.textureViews.delete(handle);
     state.textureFormats.delete(handle);
     state.textureSizes.delete(handle);

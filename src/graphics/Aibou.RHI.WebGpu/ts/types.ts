@@ -88,6 +88,7 @@ export interface WebGpuState {
     fallbackBindGroup: GPUBindGroup | null;
     fallbackBindGroupLayout: GPUBindGroupLayout | null;
     pendingEncoders: GPUCommandBuffer[];
+    pendingTextureDestruction: GPUTexture[];
     buffers: Map<BufferHandle, GPUBuffer>;
     bufferSizes: Map<BufferHandle, number>;
     textures: Map<TextureHandle, GPUTexture>;

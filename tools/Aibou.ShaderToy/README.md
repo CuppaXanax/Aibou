@@ -1,4 +1,29 @@
-# Aibou ShaderToy — live shader loop
+# Aibou ShaderToy
+
+## Adding a showcase (document format v1)
+
+Place a UTF-8 `*.aiboushader` JSON file anywhere under `tools\Aibou.ShaderToy\Showcase\`,
+including nested folders. No registration or project edit is needed. Rebuild the head to refresh
+its embedded gallery. The file stem is its command-line name; use a unique stem or qualify it by
+folder, e.g. `--showcase=Surprises\Prism --time=3.5 --capture=prism.png` (seconds).
+
+```json
+{
+  "Title": "Prism",
+  "Description": "UV coordinates with a blue channel control.",
+  "Tags": ["colour", "study"],
+  "Source": "[Slider(0f, 1f, 0.25f)] public float Blue;\nstatic Float4 Image(Float2 uv) { return new Float4(uv.x, uv.y, U.Blue, 1f); }",
+  "Values": { "Blue": [0.65] }
+}
+```
+
+For multiline shaders, replace `"Source": "..."` with `"SourceFile": "Prism.cs"` and put
+`Prism.cs` beside the JSON. Use a sibling filename, not a path. The file contains the shader
+members described below. Save in the IDE always writes self-contained JSON with inline `Source`.
+`Title` defaults to the file stem. `Description`, `Tags` and `Values` are optional. Values are
+arrays of numbers keyed by field name: `[value]`, `[0]` or `[1]` for toggles, `[x,y]` for points,
+and `[r,g,b,a]` for colours. Omitted values use the attribute defaults. An optional same-stem
+PNG (`Prism.png`) supplies the gallery thumbnail. Existing `Source` + `Values` documents still work.
 
 `Shared\Aurora.cs` is an embedded **editable document**, not a prebuilt GPU pipeline. After 180 ms
 without an edit the compiler translates the latest text with the same Roslyn-based translator used
@@ -39,16 +64,44 @@ static Float4 Image(Float2 uv)
   Colour components are RGBA in `[0,1]`, with alpha defaulting to one. Toggle values are floats
   (`0`/`1`). Controls update constants without recompilation. **Save** and **Open** round-trip
   the source and changed parameter values as `.aiboushader` JSON. The browser also keeps the
-  current document in tab session storage. External picture data is not embedded.
+  workspace in tab session storage. External picture data is not embedded.
 * Optional `BufferA`, `BufferB`, `BufferC`, `BufferD` run in that order before mandatory `Image`.
   Read `A.SampleLevel(Linear, uv, 0f)` and similarly `B`, `C`, `D`. Earlier passes supply this
   frame; a pass reads its own and later buffers from the previous frame. Unwritten inputs are
-  transparent black. Feedback is ping-ponged in RGBA8 and cleared on shader replacement, seek,
-  reset and resize. `Noise` is a deterministic 256² texture; **Image** selects `Picture`.
+  transparent black. Feedback is ping-ponged in RGBA16F and cleared on shader replacement, seek,
+  reset and resize. While paused, parameter and pointer changes re-run only `Image` against the
+  frozen history. `Noise` is a deterministic 256² texture; **Image** selects `Picture`.
+* Use `const` and initialized `static readonly` fields for non-parameter constants. `Float2x2`
+  takes row-major arguments; use `Mul(matrix, vector)` for matrix products. `Refract` takes
+  two vectors and a scalar index ratio. `Mod` uses floor division even for negative values.
+  Intrinsics are case sensitive: `Frac`, `Lerp`, `Smoothstep`, `Ddx`, `Ddy`, `Fwidth`.
+  Fixed-size local arrays like `float[] a = new float[4];` and
+  `Span<float> w = stackalloc float[] { 1f, 2f };` lower to shader-local storage.
+  Managed arrays require a single constant dimension of 1–4096; dynamic allocation is unsupported.
 * Pause/play, advance one 1/60-second step, reset, change speed or internal resolution, scrub
   0–120 seconds, toggle fullscreen and save the viewport as PNG from the toolbar. **Stats** toggles
   a frame-time plot; an unavailable GPU clock is not reported as zero. Keep Stats hidden when
   measuring the isolated retained-composition path.
+
+## Workspace
+
+- Ctrl+N creates a gradient document. Ctrl+O opens a document in a tab; Ctrl+S saves and
+  Ctrl+Shift+S chooses a new location. Ctrl+Tab switches tabs and Ctrl+W closes the active tab.
+  A dot marks unsaved edits. Ctrl+G searches the gallery. Ctrl+Shift+P searches commands and
+  recent desktop files. Escape dismisses an overlay. Launch with `--gallery` or `?gallery` to
+  open the gallery immediately.
+- Ctrl+Space or `.` requests completion. Desktop uses Roslyn Features 4.14; the browser uses
+  semantic lookup. Hover identifiers for signatures, click problems to select their source,
+  use the gutter to fold, and Ctrl+F / Ctrl+H to find / replace. HLSL and WGSL show the last
+  successful translation read-only. Return to **C#** to edit.
+- Drag the dividers to resize panes. Ctrl+Shift+T switches theme. The Windows backend button
+  restarts with the other backend. Changes to tabs, values and layout are autosaved after 450 ms
+  to `Aibou\ShaderToy\session.json` under the user's local application data directory, or to
+  `sessionStorage` in the browser. Capture, verification and explicit showcase runs are isolated
+  from the normal workspace.
+- After a device loss, recovery displays a safe colour and leaves the editor intact. Edit the
+  quarantined source to run a new revision. On WSL, after the dispatcher returns and the GPU
+  and X11 owners shut down, the host uses libc `_Exit` to avoid hanging in process-exit handlers.
 
 ## Build and run
 
@@ -95,11 +148,15 @@ are not part of the app's WASM module inventory.
 
 ### Diagnostics and tests
 
-Desktop `--verify-editor` routes text through AvaloniaEdit and checks undo and redo. `--verify-live`
-performs a failing edit, runs four feedback passes and checks the centre pixel on the GPU before
+Desktop `--verify-editor` checks routed text, undo, redo and Roslyn completion. `--verify-live`
+performs a failing edit, runs four feedback passes and checks HDR and frozen history on the GPU before
 restoring Aurora. `--verify-recovery` explicitly idles a healthy native device and injects a loss
 notification; it does not remove the physical adapter. Add `--capture=path.png` to replay the
-entire window to an offscreen texture and exit. A readback only occurs on capture or verification.
+entire window to an offscreen texture and exit. Add `--showcase=Orbit` to capture only that shader's
+viewport. Use `--time=3.5` to start paused at that time (not a replay of prior simulation frames),
+`--frames=600` to let a simulation run that many frames before capture,
+and `--theme=light` or `--theme=dark` for the shell. In the browser use
+`?showcase=Orbit&time=3.5&theme=light` and **PNG**. A readback only occurs on capture or verification.
 
 `Edit to present` ends at submission/presentation. `Edit to GPU readback` includes the debounce,
 compilation, pipeline creation and an explicit pixel check (full texture transfer on desktop,
@@ -117,7 +174,7 @@ dotnet test tests\Aibou.IntegrationTests --filter 'FullyQualifiedName~DrawingGpu
 dotnet test tests\Aibou.UnitTests --filter 'FullyQualifiedName~AssemblyLayeringGuardrailTests'
 ```
 
-### Reproduce the Milestone 1 review
+### Reproduce the Milestone 2 review
 
 These commands run the same checks used for the four validation captures. The native heads exit
 after capture. On Edge, wait for `Live verification passed` in the console and take a page screenshot.
@@ -126,13 +183,17 @@ includes HTTP overhead and is zero on a worker cache hit. The simple HTTP server
 precompressed assets.
 
 ```powershell
-$out = 'artifacts\ShaderToy\M1'
+$out = 'artifacts\ShaderToy\M2'
 dotnet publish tools\Aibou.ShaderToy\Windows -r win-arm64 --self-contained false -c Release -o "$out\Windows"
 dotnet publish tools\Aibou.ShaderToy\Linux -r linux-arm64 --self-contained false -c Release -o "$out\Linux"
 dotnet publish tools\Aibou.ShaderToy\Web -c Release -o "$out\Web"
-& "$out\Windows\Aibou.ShaderToy.Windows.exe" --d3d12 --verify-editor --verify-live --verify-recovery "--capture=$out\windows-d3d12.png"
-& "$out\Windows\Aibou.ShaderToy.Windows.exe" --vulkan --verify-editor --verify-live --verify-recovery "--capture=$out\windows-vulkan.png"
-wsl -d FedoraLinux-45 --exec bash -lc 'export AIBOU_DXC_PATH=$PWD/tools/Aibou.ShaderToy/Linux/dxc-wsl; target=artifacts/ShaderToy/M1; dotnet $target/Linux/Aibou.ShaderToy.Linux.dll --verify-editor --verify-live --verify-recovery --capture=$target/linux-vulkan.png'
+foreach ($backend in 'd3d12','vulkan') {
+    $exe = "$out\Windows\Aibou.ShaderToy.Windows.exe"
+    & $exe "--$backend" --theme=dark --verify-editor --verify-live "--capture=$out\windows-$backend-dark.png"
+    & $exe "--$backend" --theme=light --time=3.5 "--capture=$out\windows-$backend-light.png"
+    & $exe "--$backend" --verify-recovery "--capture=$out\windows-$backend-recovery.png"
+}
+wsl -d FedoraLinux-45 --exec bash -lc 'export AIBOU_DXC_PATH=$PWD/tools/Aibou.ShaderToy/Linux/dxc-wsl; d=artifacts/ShaderToy/M2; app=$d/Linux/Aibou.ShaderToy.Linux.dll; dotnet $app --theme=dark --verify-editor --verify-live --capture=$d/linux-dark.png && dotnet $app --theme=light --time=3.5 --capture=$d/linux-light.png && dotnet $app --verify-recovery --capture=$d/linux-recovery.png'
 python -m http.server 18739 --bind 127.0.0.1 --directory "$out\Web\wwwroot"
-# Edge: http://127.0.0.1:18739/?verify-live
+# Edge: http://127.0.0.1:18739/?theme=dark&verify-live (repeat with theme=light)
 ```

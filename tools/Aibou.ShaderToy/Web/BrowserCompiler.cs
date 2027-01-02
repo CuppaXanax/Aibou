@@ -18,6 +18,10 @@ internal sealed partial class BrowserCompiler : IShaderCompilerService
     internal static partial void Fullscreen();
     [JSImport("verify", "shaderToy")]
     internal static partial bool Verify();
+    [JSImport("quarantined", "shaderToy")]
+    internal static partial bool Quarantined();
+    [JSImport("options", "shaderToy")]
+    internal static partial string[] Options();
 
     [JSImport("compile", "shaderToy")]
     private static partial Task<string> CompileInWorker(string text);

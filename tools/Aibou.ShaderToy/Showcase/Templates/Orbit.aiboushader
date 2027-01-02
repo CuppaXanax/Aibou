@@ -1,0 +1,6 @@
+{
+  "Title": "Orbit",
+  "Description": "A rotating distance field with a feathered edge.",
+  "Tags": ["template", "SDF", "matrix"],
+  "Source": "const float Radius = 0.17f;\n[Colour(1f, 0.48f, 0.15f)] public Float4 Sun;\n\nstatic Float4 Image(Float2 uv)\n{\n    Float2 p = (uv - 0.5f) * new Float2(U.Aspect, 1f);\n    float c = Cos(U.Time);\n    float s = Sin(U.Time);\n    Float2 q = Mul(new Float2x2(c, -s, s, c), p);\n    float d = Length(q - new Float2(0.25f, 0f));\n    float glow = 1f - Smoothstep(Radius, Radius + 0.02f, d);\n    return new Float4(U.Sun.xyz * glow, 1f);\n}\n"
+}

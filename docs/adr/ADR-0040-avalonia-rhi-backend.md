@@ -54,6 +54,10 @@ Its structured output includes the exact generator contract and per-entry artifa
 reference metadata for browser translation, and uses explicit portable asset IDs. The UI owns
 one replaceable pending edit and publishes only the newest revision, after all pipeline creation
 succeeds. Browser validation uses WebGPU's asynchronous pipeline warmup API.
+Only the two desktop heads reference `Microsoft.CodeAnalysis.CSharp.Features`; they inject the
+workspace completion service. The browser uses semantic-model lookup with the same editor context.
+Feedback is double-buffered RGBA16F, separate from the RGBA8 preview. A paused parameter redraw
+samples the current history without writing or swapping it.
 
 ## Limits
 
@@ -61,7 +65,8 @@ One window and one axis-aligned viewport. Keep the live split outside a non-rect
 opacity group: those operations are supported within each UI recording, not across the live split.
 The bundled faces do not cover every script. RGBA8888 and BGRA8888 are the native bitmap formats.
 WebGPU does not expose synchronous GPU bitmap readback; the browser viewport PNG command uses async
-buffer mapping instead. Browser device loss reloads the page and restores the tab's document.
-Native loss notifications recreate the device and republish the previous program; injected loss
-after idle does not prove a driver reset can always be recovered.
+buffer mapping instead. Unsupported brushes (including conic and displaced radial gradients) are
+logged and rendered in magenta. Browser device loss reloads the page in quarantine mode. Native
+loss notifications recreate the device. Both use a safe built-in colour rather than replaying the
+suspect program; injected loss after idle does not prove a driver reset can always be recovered.
 See the [runbook](../../tools/Aibou.ShaderToy/README.md).

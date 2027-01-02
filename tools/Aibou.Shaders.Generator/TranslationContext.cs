@@ -334,6 +334,7 @@ namespace Aibou.Shaders.Generator
                     case "UInt2": return new ShaderType(ShaderTypeKind.Vector, type, ShaderTypeKind.UInt, 2);
                     case "UInt3": return new ShaderType(ShaderTypeKind.Vector, type, ShaderTypeKind.UInt, 3);
                     case "UInt4": return new ShaderType(ShaderTypeKind.Vector, type, ShaderTypeKind.UInt, 4);
+                    case "Float2x2": return new ShaderType(ShaderTypeKind.Matrix, type, ShaderTypeKind.Float, 2);
                     case "Float3x3": return new ShaderType(ShaderTypeKind.Matrix, type, ShaderTypeKind.Float, 3);
                     case "Float4x4": return new ShaderType(ShaderTypeKind.Matrix, type, ShaderTypeKind.Float, 4);
                     case "GpuSampler": return new ShaderType(ShaderTypeKind.Sampler, type);

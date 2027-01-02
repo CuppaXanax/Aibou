@@ -1,0 +1,11 @@
+{
+  "Title": "Glass Heart",
+  "Description": "A path-traced glass heart that sharpens while you watch. Drag to look around it.",
+  "Tags": [
+    "path tracing",
+    "glass",
+    "accumulation",
+    "HDR"
+  ],
+  "SourceFile": "GlassHeart.cs"
+}

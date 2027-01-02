@@ -26,11 +26,26 @@ public partial class CompilationJson : JsonSerializerContext;
 
 public sealed record ShaderDocument(string Source, Dictionary<string, float[]> Values)
 {
+    public string? Title { get; init; }
+    public string? Description { get; init; }
+    public string[] Tags { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourceFile { get; init; }
     public string Save() => JsonSerializer.Serialize(this, CompilationJson.Default.ShaderDocument);
-    public static ShaderDocument Load(string text)
+    public static ShaderDocument Load(string text, Func<string, string>? sibling = null)
     {
-        var document = JsonSerializer.Deserialize(text, CompilationJson.Default.ShaderDocument);
-        if (document?.Source is null || document.Values is null ||
+        var document = JsonSerializer.Deserialize(text, CompilationJson.Default.ShaderDocument)
+            ?? throw new InvalidDataException("Missing document.");
+        if (document.SourceFile is { } file)
+        {
+            if (sibling is null || file.IndexOfAny(['/', '\\', ':']) >= 0 || !file.EndsWith(".cs", StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("SourceFile must name a sibling .cs file in a showcase.");
+            }
+            document = document with { Source = sibling(file), SourceFile = null };
+        }
+        document = document with { Values = document.Values ?? [], Tags = document.Tags ?? [] };
+        if (document.Source is null ||
             document.Values.Values.Any(static value => value is null || value.Length is not (1 or 2 or 4) ||
                 !value.All(float.IsFinite)))
         {

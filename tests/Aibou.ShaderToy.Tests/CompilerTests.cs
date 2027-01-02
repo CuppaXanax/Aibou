@@ -6,6 +6,79 @@ namespace Aibou.ShaderToy.Tests;
 public class CompilerTests
 {
     [Fact]
+    public void TemplateDocumentsCompileAndSourceFilesAreSelfContainedOnSave()
+    {
+        var assembly = typeof(CompilerTests).Assembly;
+        var templates = assembly.GetManifestResourceNames().Where(static r => r.EndsWith(".aiboushader", StringComparison.Ordinal));
+        Assert.NotEmpty(templates);
+        foreach (string resource in templates)
+        {
+            using var reader = new StreamReader(assembly.GetManifestResourceStream(resource)!);
+            var template = ShaderDocument.Load(reader.ReadToEnd());
+            Assert.Empty(ShaderCompilerService.Compile(template.Source).Problems);
+        }
+        var fromFile = ShaderDocument.Load("""{"SourceFile":"Study.cs","Title":"Study"}""", static _ => "source");
+        Assert.Equal("source", ShaderDocument.Load(fromFile.Save()).Source);
+        Assert.Throws<InvalidDataException>(() => ShaderDocument.Load("""{"SourceFile":"../Study.cs"}""", static _ => ""));
+    }
+
+    [Theory]
+    [InlineData("fract", "Frac")]
+    [InlineData("mix", "Lerp")]
+    [InlineData("mod", "Mod")]
+    [InlineData("dFdx", "Ddx")]
+    public void GlslNamesSuggestPortableEquivalent(string name, string equivalent)
+    {
+        string text = $"static Float4 Image(Float2 uv) {{ return {name}(uv); }}";
+        var problem = Assert.Single(ShaderCompilerService.Compile(text).Problems);
+        Assert.Equal(name, text.Substring(problem.Start, problem.Length));
+        Assert.Contains("Did you mean " + equivalent, problem.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SemanticLookupIncludesUniformsAndParameters()
+    {
+        const string source = "[Toggle(true)] public float Glow;\nstatic Float4 Image(Float2 uv) { return U.; }";
+        var symbols = ShaderCompilerService.Lookup(source, source.IndexOf("U.", StringComparison.Ordinal) + 2);
+        Assert.Contains(symbols, static s => s.EndsWith("Glow", StringComparison.Ordinal));
+        Assert.Contains(symbols, static s => s.EndsWith("Time", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("static float Helper() => 1;")]
+    public void MissingImageExplainsRequiredSignature(string code)
+    {
+        Assert.Contains("static Float4 Image(Float2 uv)", Assert.Single(ShaderCompilerService.Compile(code).Problems).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PortableMathConstantsAndStackArraysTranslate()
+    {
+        var result = ShaderCompilerService.Compile("""
+            const float Scale = 2f;
+            [Toggle(true)] public float Active;
+            static readonly Float2 Offset = new Float2(0.5f, 0.5f);
+            static Float4 Image(Float2 uv)
+            {
+                Span<float> weights = stackalloc float[] { Scale, 1f };
+                float[] factors = new float[2];
+                factors[0] = weights[0];
+                Float2 p = Mul(new Float2x2(0f, -1f, 1f, 0f), uv - Offset);
+                Float2 q = Refract(p, new Float2(0f, 1f), 0.7f);
+                float v = Smoothstep(0f, 1f, Frac(Mod(p.x, factors[0])));
+                return new Float4(q + Ddx(p) + Ddy(p), Fwidth(v), U.Active);
+            }
+            """);
+        Assert.Empty(result.Problems);
+        var image = result.Entries.Single(static e => e.Name == "ImagePS");
+        Assert.Contains("float2x2", image.Hlsl, StringComparison.Ordinal);
+        Assert.Contains("mat2x2", image.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("dpdx", image.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("ddx", image.Hlsl, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DocumentRoundTripsEditorLineEndingsAndChangedValues()
     {
         var source = new ShaderDocument("// 気\r\nstatic Float4 Image(Float2 uv) { return U.Tint; }\r\n",

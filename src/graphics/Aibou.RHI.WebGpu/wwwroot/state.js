@@ -49,6 +49,7 @@ export const state = {
     fallbackBindGroup: null,
     fallbackBindGroupLayout: null,
     pendingEncoders: [],
+    pendingTextureDestruction: [],
     buffers: new Map(),
     bufferSizes: new Map(),
     textures: new Map(),

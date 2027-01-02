@@ -18,6 +18,50 @@ namespace Aibou.Shaders;
 /// </remarks>
 public static class ShaderMath
 {
+    /// <summary>Multiplies a row vector by a matrix.</summary>
+    public static Float2 Mul(Float2 v, Float2x2 m) => m[0] * v.x + m[1] * v.y;
+    /// <summary>Multiplies a matrix by a column vector.</summary>
+    public static Float2 Mul(Float2x2 m, Float2 v) => new(Dot(m[0], v), Dot(m[1], v));
+    /// <summary>Computes the matrix product.</summary>
+    public static Float2x2 Mul(Float2x2 a, Float2x2 b) => new(Mul(a[0], b), Mul(a[1], b));
+    /// <summary>Transposes a matrix.</summary>
+    public static Float2x2 Transpose(Float2x2 m) => new(m[0].x, m[1].x, m[0].y, m[1].y);
+
+    /// <summary>Floor-based modulo, including for negative arguments.</summary>
+    public static float Mod(float x, float y) => x - y * Floor(x / y);
+    /// <inheritdoc cref="Mod(float,float)"/>
+    public static Float2 Mod(Float2 x, Float2 y) => x - y * Floor(x / y);
+    /// <inheritdoc cref="Mod(float,float)"/>
+    public static Float3 Mod(Float3 x, Float3 y) => x - y * Floor(x / y);
+    /// <inheritdoc cref="Mod(float,float)"/>
+    public static Float4 Mod(Float4 x, Float4 y) => x - y * Floor(x / y);
+    /// <inheritdoc cref="Mod(float,float)"/>
+    public static Float2 Mod(Float2 x, float y) => Mod(x, new Float2(y));
+    /// <inheritdoc cref="Mod(float,float)"/>
+    public static Float3 Mod(Float3 x, float y) => Mod(x, new Float3(y));
+    /// <inheritdoc cref="Mod(float,float)"/>
+    public static Float4 Mod(Float4 x, float y) => Mod(x, new Float4(y));
+    /// <summary>Refracts an incident vector, returning zero on total internal reflection.</summary>
+    public static Float2 Refract(Float2 incident, Float2 normal, float eta)
+    {
+        float d = Dot(normal, incident);
+        float k = 1 - eta * eta * (1 - d * d);
+        return k < 0 ? default : eta * incident - (eta * d + MathF.Sqrt(k)) * normal;
+    }
+    /// <inheritdoc cref="Refract(Float2,Float2,float)"/>
+    public static Float3 Refract(Float3 incident, Float3 normal, float eta)
+    {
+        float d = Dot(normal, incident);
+        float k = 1 - eta * eta * (1 - d * d);
+        return k < 0 ? default : eta * incident - (eta * d + MathF.Sqrt(k)) * normal;
+    }
+    /// <inheritdoc cref="Refract(Float2,Float2,float)"/>
+    public static Float4 Refract(Float4 incident, Float4 normal, float eta)
+    {
+        float d = Dot(normal, incident);
+        float k = 1 - eta * eta * (1 - d * d);
+        return k < 0 ? default : eta * incident - (eta * d + MathF.Sqrt(k)) * normal;
+    }
     /// <summary>
     /// Counts the lanes in the current wave for which <paramref name="expr"/> is true.
     /// </summary>

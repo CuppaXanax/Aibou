@@ -35,10 +35,10 @@ public sealed class AssemblyLayeringGuardrailTests
             "Aibou.Avalonia.Rhi", "Aibou.ShaderToy.Compiler", "Avalonia.Fonts.Inter", "Avalonia.Themes.Fluent",
             "Avalonia.AvaloniaEdit", "Murml.Fonts.JetBrainsMono");
         Check(Path.Combine(toy, "Windows"), "Aibou.ShaderToy.Windows", false,
-            "Aibou.ShaderToy", "Aibou.RHI.D3D12", "Aibou.RHI.Vulkan", "Avalonia.Win32");
+            "Aibou.ShaderToy", "Aibou.RHI.D3D12", "Aibou.RHI.Vulkan", "Avalonia.Win32", "Microsoft.CodeAnalysis.CSharp.Features");
         Check(Path.Combine(toy, "Linux"), "Aibou.ShaderToy.Linux", false,
             "Aibou.ShaderToy", "Aibou.RHI.Vulkan", "Avalonia.X11", "Avalonia.FreeDesktop.AtSpi", "Avalonia.FreeDesktop",
-            "HarfBuzzSharp.NativeAssets.Linux");
+            "HarfBuzzSharp.NativeAssets.Linux", "Microsoft.CodeAnalysis.CSharp.Features");
         Check(Path.Combine(toy, "Web"), "Aibou.ShaderToy.Web", false,
             "Aibou.ShaderToy", "Aibou.RHI.WebGpu", "Avalonia.Browser", "HarfBuzzSharp.NativeAssets.WebAssembly");
 
