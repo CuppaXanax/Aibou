@@ -45,7 +45,7 @@ public sealed partial class Game
         for (int i = 0; i < 9; i++)
         {
             bool click = tap && p.Y is >= 446 and < 480 && p.X >= 36 + i * 135 && p.X < 164 + i * 135;
-            if (!click && !(focus && PracticeKeys[i] != KeyCode.None && input.WasKeyPressed(PracticeKeys[i]) && !input.IsKeyDown(KeyCode.Shift)))
+            if (!click && !(focus && PracticeKeys[i] != KeyCode.None && input.WasKeyPressed(PracticeKeys[i]) && !input.IsKeyDown(KeyCode.Control)))
             {
                 continue;
             }
