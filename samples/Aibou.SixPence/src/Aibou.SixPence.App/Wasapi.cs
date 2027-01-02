@@ -197,7 +197,7 @@ sealed unsafe class Wasapi : IDisposable
 
             previous = start;
             Check(acquire(render, n, &samples));
-            Live.Drain();
+            Live.Drain((int)n);
             float peak = 0;
             for (int i = 0; i < n; i++)
             {

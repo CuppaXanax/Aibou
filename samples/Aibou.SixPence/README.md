@@ -49,6 +49,20 @@ dotnet run --project src\Aibou.SixPence.App -c Release -- --song song.mid --trac
 
 Lists the tracks, then plays one guitar part, chosen by name unless `--track` is given. Starts one second before its first note; later rests are kept. Every control still works while it plays, and you can play along. `--wav` renders instead of opening the window. `--pickups` sets the starting switches; a minus reverses the phase. `--long-echo 0.8` starts with the long echo on at that many seconds. `--guitar-volume` sets the initial guitar knob in live or song mode (0–100, default 100). Bends, mod wheel, tempo changes and bend range are followed. MIDI volume, sustain and other controllers are ignored, as are notes outside E2–E6.
 
+### Practice
+
+```powershell
+dotnet run --project src\Aibou.SixPence.App -c Release -- --song song.mid --practice
+```
+
+Learn a guitar part from a MIDI file one short phrase at a time, on a loop. Notes fall onto a 27-key keyboard. Gold notes are yours, mint is the one to play next, and the guitar plays the thin grey ones for you.
+
+- It waits for the right key, and wrong keys only get a hint. Click WAITS FOR ME to switch to KEEPS TIME, where the music carries on without you.
+- Phrases start at 50% speed with just the main notes. Each good run adds 10%. At full speed you take over more notes and drop back to 50%, until you play all of them. A rough run slows down, never below 25%. Click SLOWER or FASTER to choose for yourself.
+- Home / End change phrase; nothing is locked. The last stop is the whole part in one go. Tab changes how many notes are yours, Enter starts again, and LISTEN plays the phrase to you.
+- Each part is moved to fit the keys, and the sound is moved back, so you hear the original pitch. Notes that still don't fit, and the lower notes of chords, stay with the guitar. MIDI KEYS covers F3–G5 (the FM-1's default range) and PC KEYS covers the computer keyboard; the app picks one when a MIDI device comes or goes.
+- Speeds, note levels and learned phrases are remembered in `%LOCALAPPDATA%\SixPence\practice`.
+
 ### FM-1
 
 Connect over USB in MIDI mode. WinMM scans periodically for FM-1/M-VAVE or falls back to the first input. Pass `--midi "name fragment"` to restrict selection. Monitor at bottom left shows device, count, hex status, decimal data bytes. Check the final byte of note-ons (`9x`) with different strikes. If constant, press F8. All channels accepted; bend uses ±2 semitones and CC1 controls vibrato. Out-of-range notes are monitored but ignored. Unplug detection relies on Windows enumeration; Backspace clears stuck notes. No MIDI device required.

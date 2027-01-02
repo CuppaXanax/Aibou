@@ -55,13 +55,19 @@ public sealed partial class Game(Performance live)
         bool click = focus && input.IsMouseButtonDown(MouseButton.Left);
         bool tap = click && !clicking;
         clicking = click;
-        bool keyClick = tap && p.Y is >= 135 and < 176;
-        if (Tap(KeyCode.Tab) || (keyClick && p.X is >= 218 and < 379))
+        var practice = Live.Practice;
+        if (practice != null)
+        {
+            UpdatePractice(practice, input, focus, p, tap);
+        }
+
+        bool keyClick = practice == null && tap && p.Y is >= 135 and < 176;
+        if ((practice == null && Tap(KeyCode.Tab)) || (keyClick && p.X is >= 218 and < 379))
         {
             bool previous = Tap(KeyCode.Tab) ? Down(KeyCode.Shift) : p.X < 264;
             rig.Tonic = (rig.Tonic + (previous ? 11 : 1)) % 12;
         }
-        if (Tap(KeyCode.Enter) || (keyClick && p.X is >= 389 and < 540))
+        if ((practice == null && Tap(KeyCode.Enter)) || (keyClick && p.X is >= 389 and < 540))
         {
             rig.Minor = !rig.Minor;
         }
@@ -267,21 +273,28 @@ public sealed partial class Game(Performance live)
 
         Label(868, 55, $"LOAD {Live.Cpu * 100,4:0.0}%     UNDERRUNS {Live.Underruns}", Text, 1.4f);
         Rect(36, 88, 1208, 1, Edge);
-        Guitar();
-        Label(40, 149, "HARMONY KEY", rig.Harmony ? Gold : Muted, 1.75f);
-        Rect(218, 135, 161, 41, Panel);
-        Rect(389, 135, 151, 41, Panel);
-        Label(232, 148, "-", Muted, 2);
-        Label(284, 148, Name(rig.Tonic), Mint, 2);
-        Label(348, 148, "+", Muted, 2);
-        Label(425, 148, rig.Minor ? "MINOR" : "MAJOR", Mint, 2);
-        Label(224, 186, "SHIFT TAB / TAB", Muted, 1.18f);
-        Label(441, 186, "ENTER", Muted, 1.18f);
-        Label(40, 404, $"ARM   {rig.Arm,+5:0.0}    BEND  {rig.Bend,+5:0.0}    VIB  {rig.Mod * 100:0}%", Gold);
-        for (int i = 0; i < 6; i++)
+        if (Live.Practice is { } practice)
         {
-            var s = rig.Strings[i];
-            Label(40 + i * 113, 441, s.Held ? $"{Pitch(s.Note)} /{s.Fret}" : $"{Pitch(Wire.Open[i])}  --", s.Held ? Mint : Muted);
+            DrawPractice(practice);
+        }
+        else
+        {
+            Guitar();
+            Label(40, 149, "HARMONY KEY", rig.Harmony ? Gold : Muted, 1.75f);
+            Rect(218, 135, 161, 41, Panel);
+            Rect(389, 135, 151, 41, Panel);
+            Label(232, 148, "-", Muted, 2);
+            Label(284, 148, Name(rig.Tonic), Mint, 2);
+            Label(348, 148, "+", Muted, 2);
+            Label(425, 148, rig.Minor ? "MINOR" : "MAJOR", Mint, 2);
+            Label(224, 186, "SHIFT TAB / TAB", Muted, 1.18f);
+            Label(441, 186, "ENTER", Muted, 1.18f);
+            Label(40, 404, $"ARM   {rig.Arm,+5:0.0}    BEND  {rig.Bend,+5:0.0}    VIB  {rig.Mod * 100:0}%", Gold);
+            for (int i = 0; i < 6; i++)
+            {
+                var s = rig.Strings[i];
+                Label(40 + i * 113, 441, s.Held ? $"{Pitch(s.Note)} /{s.Fret}" : $"{Pitch(Wire.Open[i])}  --", s.Held ? Mint : Muted);
+            }
         }
         Rect(24, 486, 350, 160, Panel);
         Rect(384, 486, 872, 160, Panel);
@@ -316,7 +329,7 @@ public sealed partial class Game(Performance live)
             Label(x + 12, 608, modes[i], on ? Black : Text);
         }
         Label(39, 672, Layout, Text, 1.95f);
-        Label(927, 673, $"HOME / END   {Pitch(root)} - {Pitch(root + 26)}", Gold);
+        Label(927, 673, Live.Practice is { } p ? $"SPEED {p.Speed * 100:0}%" : $"HOME / END   {Pitch(root)} - {Pitch(root + 26)}", Gold, Live.Practice == null ? 1.5f : 2);
         Label(39, 703, "LEFT RIGHT  BEND     UP DOWN  ARM     SPACE  VIBRATO     BACKSPACE  MUTE     DRAG SLIDERS", Muted);
         Rect(36, 735, 1208, 1, Edge);
         int msg = Live.LastMessage;

@@ -48,8 +48,11 @@ public sealed class Performance(Rig rig)
     public volatile float Cpu, Peak;
     float wheel, pitch;
     readonly int[] down = new int[128];
+    volatile Practice? practice;
+    public Practice? Practice { get => practice; set => practice = value; }
 
-    public void Drain()
+    /// <summary>Handles waiting notes, and moves any practice on by the audio about to be rendered.</summary>
+    public void Drain(int frames = 0)
     {
         while (Keys.TryRead(out int k))
         {
@@ -68,18 +71,25 @@ public sealed class Performance(Rig rig)
             Messages++;
             Dispatch(s, 4);
         }
+        practice?.Advance(this, frames / (double)Rig.Rate);
         Rig.Bend = Math.Clamp(KeyboardBend + pitch, -2, 2);
         Rig.Mod = Math.Max(KeyboardMod, wheel);
     }
 
-    void Dispatch(int msg, int source)
+    internal void Dispatch(int msg, int source)
     {
         int kind = msg & 240, n = (msg >> 8) & 127, v = (msg >> 16) & 127;
+        if (source != 4 && (kind is 128 or 144) && practice is { } lesson)
+        {
+            n = lesson.Map(this, n, kind == 144 && v > 0);
+        }
+
         if (msg == 0 || (kind == 176 && n is 120 or 123))
         {
             Rig.Silence();
             wheel = pitch = 0;
             Array.Clear(down);
+            practice?.Release();
         }
         else if (kind == 144 && v > 0)
         {

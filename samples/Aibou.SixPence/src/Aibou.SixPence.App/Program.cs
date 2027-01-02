@@ -23,6 +23,7 @@ Song.Event[]? song = null;
 int? pickups = null;
 int guitarVolume = 100;
 float? repeat = null;
+bool practise = args.Contains("--practice");
 try
 {
     if (Option("--guitar-volume") is string level && (!int.TryParse(level, out guitarVolume) || guitarVolume is < 0 or > 100))
@@ -51,6 +52,11 @@ try
         }
         pickups = bits;
     }
+    if (practise && !args.Contains("--song"))
+    {
+        throw new ArgumentException("--practice needs a song: --song song.mid --practice");
+    }
+
     if (Option("--song") is string path)
     {
         var midiFile = new Song(File.ReadAllBytes(path));
@@ -61,7 +67,7 @@ try
         }
 
         var track = midiFile.Pick(number);
-        Console.WriteLine($"Playing track {track.Number}: {track.Name}");
+        Console.WriteLine($"{(practise ? "Practising" : "Playing")} track {track.Number}: {track.Name}");
         song = Song.Arrange(track);
         if (Option("--wav") is string output)
         {
@@ -103,7 +109,14 @@ if (pickups is int chosen)
     audio.Live.Rig.Switches = chosen;
 }
 
-if (song != null)
+PracticeLog? log = null;
+if (song != null && practise)
+{
+    var practice = new Practice(song);
+    log = new(practice);
+    audio.Live.Practice = practice;
+}
+else if (song != null)
 {
     SongPlayer.Play(audio.Live, song);
 }
@@ -114,7 +127,11 @@ builder.HostBuilder.AddContentSystem(o => o.ContentRoot = AppContext.BaseDirecto
     .UseD3D12RHI()
     .AddRenderGraph(o => o.ClearColor = Game.Canvas)
     .AddUiOverlay(12000)
-    .UseFrameMiddleware(s => new GameLoop(game, s, midi.Refresh, smoke));
+    .UseFrameMiddleware(s => new GameLoop(game, s, () =>
+    {
+        midi.Refresh();
+        log?.Save();
+    }, smoke));
 using var application = builder.Build();
 int result = application.RunMain();
 return smoke && (audio.Failed || audio.Frames == 0 || game.Drawn == 0 || game.Dropped != 0) ? 1 : result;
