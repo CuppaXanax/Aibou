@@ -123,6 +123,10 @@
     <Project Path="demos/Bellhop/Bellhop.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/Aibou.SixPence/src/Aibou.SixPence/Aibou.SixPence.csproj" />
+    <Project Path="samples/Aibou.SixPence/src/Aibou.SixPence.App/Aibou.SixPence.App.csproj" />
+    <Project Path="samples/Aibou.SixPence/src/Aibou.SixPence.Vst/Aibou.SixPence.Vst.csproj" />
+    <Project Path="samples/Aibou.SixPence/test/Aibou.SixPence.Tests/Aibou.SixPence.Tests.csproj" />
     <Project Path="samples/Characters/Pilot/Pilot.csproj" />
     <Project Path="samples/Characters/Pilot.Models/Pilot.Models.csproj" />
     <Project Path="samples/Characters/Pilot.Game/Pilot.Game.csproj" />

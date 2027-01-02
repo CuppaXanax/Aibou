@@ -44,6 +44,7 @@ and the [refactor checklist](../M1.REFACTOR.PLAN.MD).
 | `src/world/Aibou.World` | Optional World subsystem with generational `EntityId`, contiguous `TransformStorage`, unmanaged sparse-set `ComponentTable<T>`, phase-scheduled `IWorldSystem`, and `Actor` facade. |
 | `samples/Aibou.Samples.ReferenceApp` | Managed C# reference application (headless benchmark + live interactive Direct3D 12 Win32 window rendering VRM 1.0 avatars). |
 | `samples/Aibou.Samples.VirtualGeometry` | Direct3D 12 scene sample rendering a cooked virtual-geometry DAG with shared bounded residency and ordinary PBR materials. |
+| `samples/Aibou.SixPence` | Playable physically modelled guitar: a native D3D12 app with low-latency audio and MIDI, and the same C# sound engine as a native VST3 plugin. |
 | `tests/Aibou.UnitTests`, `tests/Aibou.IntegrationTests` | xUnit tests, allocation regressions and end-to-end engine tests. |
 | `tests/Aibou.Benchmarks` | `BenchmarkDotNet` micro- and macro-benchmark suite (`LinearArena`, `UnmanagedPool<T>`, 100k-entity `World` tick). |
 

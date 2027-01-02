@@ -1,0 +1,8 @@
+<Project>
+  <!-- Skips samples\Directory.Build.props: the sound engine and plugin must not pick up engine references. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)..\..\'))" />
+  <PropertyGroup>
+    <RootNamespace>SixPence</RootNamespace>
+    <NoWarn>$(NoWarn);AIBOU001;AIBOU002</NoWarn>
+  </PropertyGroup>
+</Project>
