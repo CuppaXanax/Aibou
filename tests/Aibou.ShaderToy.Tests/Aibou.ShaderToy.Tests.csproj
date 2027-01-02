@@ -9,6 +9,7 @@
     <Compile Include="..\Aibou.IntegrationTests\VulkanTestEnvironment.cs" Link="VulkanTestEnvironment.cs" />
     <ProjectReference Include="..\..\tools\Aibou.Avalonia.Rhi\Aibou.Avalonia.Rhi.csproj" />
     <ProjectReference Include="..\..\tools\Aibou.ShaderToy\Compiler\Aibou.ShaderToy.Compiler.csproj" />
+    <ProjectReference Include="..\..\tools\Aibou.ShaderToy\Shared\Aibou.ShaderToy.csproj" />
     <ProjectReference Include="..\..\src\graphics\Aibou.Rhi.Vulkan\Aibou.RHI.Vulkan.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="[17.13.0]" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="[12.2.2]" />

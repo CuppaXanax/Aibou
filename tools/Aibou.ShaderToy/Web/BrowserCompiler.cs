@@ -25,10 +25,27 @@ internal sealed partial class BrowserCompiler : IShaderCompilerService
 
     [JSImport("compile", "shaderToy")]
     private static partial Task<string> CompileInWorker(string text);
+    [JSImport("cancelDebounce", "shaderToy")]
+    private static partial void CancelDebounce();
 
     public async Task<ShaderCompilation> CompileAsync(string text, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
+        using (var reader = new BinaryReader(typeof(BrowserCompiler).Assembly.GetManifestResourceStream("Gallery.bin")!))
+        {
+            while (reader.BaseStream.Position < reader.BaseStream.Length)
+            {
+                bool match = reader.ReadString() == text;
+                int length = reader.ReadInt32();
+                if (match)
+                {
+                    Console.WriteLine("Using bundled shader");
+                    return JsonSerializer.Deserialize(reader.ReadBytes(length), CompilationJson.Default.ShaderCompilation)!;
+                }
+                reader.BaseStream.Position += length;
+            }
+        }
+        using var registration = cancellation.Register(CancelDebounce);
         string json = await CompileInWorker(text);
         cancellation.ThrowIfCancellationRequested();
         return JsonSerializer.Deserialize(json, CompilationJson.Default.ShaderCompilation)!;

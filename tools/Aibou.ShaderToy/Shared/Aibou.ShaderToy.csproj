@@ -3,6 +3,8 @@
     <IsAotCompatible>false</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Aibou.ShaderToy.Tests" />
+    <InternalsVisibleTo Include="Aibou.ShaderToy.Bake" />
     <ProjectReference Include="..\..\Aibou.Avalonia.Rhi\Aibou.Avalonia.Rhi.csproj" />
     <ProjectReference Include="..\Compiler\Aibou.ShaderToy.Compiler.csproj" />
     <Compile Include="..\..\..\src\graphics\Aibou.Rendering\Shaders\ShaderResourceLayout.cs" Link="Shaders\ShaderResourceLayout.cs" />

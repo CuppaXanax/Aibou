@@ -10,6 +10,17 @@ namespace Aibou.UnitTests;
 public sealed class DrawingGeometryTests
 {
     [Fact]
+    public void ReusableFillCoversBothHalvesWhenLastLineReturnsToStart()
+    {
+        var path = new DrawingPathBuilder().MoveTo(Vector2.Zero).LineTo(new(300, 0))
+            .LineTo(new(300, 20)).LineTo(new(0, 20)).LineTo(Vector2.Zero).Close().Build();
+        List<Vector2> vertices = [];
+        List<int> indices = [];
+        DrawingPathTessellator.TessellateFill(path, vertices, indices);
+        Assert.Equal(6000f, TriangleArea(new DrawingMesh2D([.. vertices], [.. indices])));
+    }
+
+    [Fact]
     public void CurvesAndArcsFlattenAndMeasure()
     {
         DrawingPath path = new DrawingPathBuilder()

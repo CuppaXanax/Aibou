@@ -46,7 +46,14 @@ public sealed partial class ToyApp : Application, IDisposable
     public bool StartQuarantined { get; init; }
     private TextEditor _editor = null!;
     private nint _handle;
-    private readonly StackPanel _parameters = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    private readonly WrapPanel _parameters = new() { VerticalAlignment = VerticalAlignment.Center };
+    private readonly Border _clock = new() { Width = 50, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+    private Drawing.TrueTypeFontFace? _clockFace;
+    private readonly Slider _scrub = new() { Minimum = 0, Maximum = 120, Width = 92, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -5, 0, 0) };
+    private int _displaySecond = -1;
+    private Point _clockOrigin;
+    private float _clockScale;
+    private bool _settingClock;
     private TextBlock _status = null!;
     private PixelSize _reportedSize;
     private bool _showLive;
@@ -91,7 +98,8 @@ public sealed partial class ToyApp : Application, IDisposable
         _device = createDevice();
         _compiler = compiler;
         _source = new Playback(_device);
-        _edits = new(PrepareAsync, Publish, ex => Error(ex.Message), TimeSpan.FromMilliseconds(180),
+        // In WASM the worker runs the debounce concurrently with the editor's layout and paint.
+        _edits = new(PrepareAsync, Publish, ex => Error(ex.Message), OperatingSystem.IsBrowser() ? TimeSpan.Zero : TimeSpan.FromMilliseconds(180),
             static candidate => candidate.Shader?.Dispose());
         _presenter.DeviceLost += () => Dispatcher.UIThread.Post(Recover);
         _timer.Tick += Tick;
@@ -134,8 +142,14 @@ public sealed partial class ToyApp : Application, IDisposable
         _compileStart = Stopwatch.GetTimestamp();
         var target = _device.ShaderTarget;
         var result = await Translation.CompileAsync(text, cancellation);
+        if (VerifyLive)
+        {
+            Console.WriteLine($"Edit to compiler: {Stopwatch.GetElapsedTime(_edited, _compileStart).TotalMilliseconds:F2} ms; translation + transport: {Stopwatch.GetElapsedTime(_compileStart).TotalMilliseconds:F2} ms");
+        }
         cancellation.ThrowIfCancellationRequested();
-        var prepared = await Task.Run(() => PreparedShader.Prepare(result, _compiler, target, cancellation), cancellation);
+        var prepared = OperatingSystem.IsBrowser()
+            ? PreparedShader.Prepare(result, _compiler, target, cancellation)
+            : await Task.Run(() => PreparedShader.Prepare(result, _compiler, target, cancellation), cancellation);
         cancellation.ThrowIfCancellationRequested();
         Candidate? candidate = null;
         try
@@ -178,6 +192,7 @@ public sealed partial class ToyApp : Application, IDisposable
             _source.Seek(seconds);
             _source.Paused = true;
         }
+        SyncScrubber();
         _published = _edited;
         _frames = 0;
         _showLive = true;
@@ -217,19 +232,23 @@ public sealed partial class ToyApp : Application, IDisposable
                 Edited();
                 _source.Invalidate();
             }
-            _parameters.Children.Add(new TextBlock { Text = parameter.Name, FontWeight = FontWeight.SemiBold,
+            var group = Row();
+            group.Height = 34;
+            group.Spacing = 5;
+            _parameters.Children.Add(group);
+            group.Children.Add(new TextBlock { Text = parameter.Name, FontWeight = FontWeight.SemiBold,
                 Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             if (parameter.Kind == ParameterKind.Colour)
             {
                 swatch = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(5),
                     BorderThickness = new Thickness(1), BorderBrush = Brushes.SlateGray, VerticalAlignment = VerticalAlignment.Center };
-                _parameters.Children.Add(swatch);
+                group.Children.Add(swatch);
                 UpdatePreview();
             }
             if (parameter.Kind == ParameterKind.Point)
             {
                 point = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-                _parameters.Children.Add(point);
+                group.Children.Add(point);
                 UpdatePreview();
                 var handle = new Border
                 {
@@ -282,7 +301,7 @@ public sealed partial class ToyApp : Application, IDisposable
                     shader.Value(parameter)[0] = check.IsChecked == true ? 1 : 0;
                     Changed();
                 };
-                _parameters.Children.Add(check);
+                group.Children.Add(check);
                 continue;
             }
             for (int i = 0; i < parameter.Initial.Length; i++)
@@ -293,13 +312,14 @@ public sealed partial class ToyApp : Application, IDisposable
                     Minimum = parameter.Minimum,
                     Maximum = parameter.Maximum,
                     Value = shader.Value(parameter)[i],
-                    Width = parameter.Kind == ParameterKind.Colour ? 56 : 100
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -8, 0, 0),
+                    Width = parameter.Kind == ParameterKind.Colour ? 50 : 88
                 };
                 AutomationProperties.SetName(slider,
                     parameter.Kind == ParameterKind.Colour ? $"{parameter.Name} {"RGBA"[i]}" : parameter.Name);
                 if (parameter.Kind == ParameterKind.Colour)
                 {
-                    _parameters.Children.Add(new TextBlock { Text = "RGBA"[i].ToString(), FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
+                    group.Children.Add(new TextBlock { Text = "RGBA"[i].ToString(), FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
                     slider.Foreground = i switch { 0 => Brushes.IndianRed, 1 => Brushes.MediumSeaGreen, 2 => Brushes.DodgerBlue, _ => Brushes.SlateGray };
                 }
                 ToolTip.SetTip(slider, $"{parameter.Name} · double click to reset");
@@ -309,12 +329,12 @@ public sealed partial class ToyApp : Application, IDisposable
                     shader.Value(parameter)[component] = (float)slider.Value;
                     Changed();
                 };
-                _parameters.Children.Add(slider);
+                group.Children.Add(slider);
                 if (parameter.Kind == ParameterKind.Slider)
                 {
                     var value = new TextBlock { Text = $"{slider.Value:F2}", Width = 48, VerticalAlignment = VerticalAlignment.Center };
                     slider.ValueChanged += (_, _) => value.Text = $"{slider.Value:F2}";
-                    _parameters.Children.Add(value);
+                    group.Children.Add(value);
                 }
             }
         }
@@ -374,8 +394,8 @@ public sealed partial class ToyApp : Application, IDisposable
             _window = new Window
             {
                 Title = "Aibou ShaderToy  /  " + _device.BackendName,
-                Width = 1280,
-                Height = 760,
+                Width = Launch.Small ? 750 : 1280,
+                Height = Launch.Small ? 480 : 760,
                 MinWidth = 640,
                 MinHeight = 380,
                 Content = content
@@ -408,13 +428,60 @@ public sealed partial class ToyApp : Application, IDisposable
         base.OnFrameworkInitializationCompleted();
     }
 
+    private void SyncScrubber()
+    {
+        _settingClock = true;
+        _scrub.Value = _source.Seconds;
+        _settingClock = false;
+        UpdateClock();
+    }
+
+    private void UpdateClock()
+    {
+        if (_disposed || TopLevel.GetTopLevel(_clock) is not { } top || _clock.TranslatePoint(default, top) is not { } origin)
+        {
+            return;
+        }
+        float scale = (float)top.RenderScaling;
+        if (_displaySecond == (int)_source.Seconds && origin == _clockOrigin && scale == _clockScale)
+        {
+            return;
+        }
+        if (_clockFace is null)
+        {
+            using var stream = Mono("Regular");
+            _clockFace = new Drawing.TrueTypeFontFace(stream);
+        }
+        _clockOrigin = origin;
+        _clockScale = scale;
+        _displaySecond = (int)_source.Seconds;
+        string text = $"{_displaySecond / 60:00}:{_displaySecond % 60:00}";
+        Span<Drawing.DrawingPositionedGlyph> glyphs = stackalloc Drawing.DrawingPositionedGlyph[text.Length];
+        float advance = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            _clockFace.TryGetGlyphId(text[i], out uint id);
+            var metrics = _clockFace.GetGlyphMetrics(id, 12 * scale);
+            glyphs[i] = new(id, new(advance, 0), metrics);
+            advance += metrics.Advance;
+        }
+        var ink = _light ? new Drawing.DrawingColor(0.03f, 0.41f, 0.36f) : new Drawing.DrawingColor(0.45f, 0.91f, 0.8f);
+        _presenter.SetOverlay(new Drawing.DrawingDisplayListBuilder()
+            .DrawGlyphRun(new(_clockFace, 12 * scale, glyphs), new((float)origin.X * scale, (float)(origin.Y + 12) * scale),
+                Drawing.DrawingBrush.Solid(ink)).Build());
+    }
+
     private void Tick(object? sender, EventArgs args)
     {
         if (_window is null || (_window.IsVisible && _window.WindowState != WindowState.Minimized))
         {
+            if ((int)_source.Seconds != _displaySecond)
+            {
+                UpdateClock();
+            }
             long before = GC.GetAllocatedBytesForCurrentThread();
             bool animated = _presenter.Animate();
-            if (!animated && !(_source.Paused && _source.Shader is not null && (CapturePath is not null || VerifyLive)))
+            if (!animated && !(_source.Paused && _source.Shader is not null && (CapturePath is not null || Launch.Capture || VerifyLive)))
             {
                 return;
             }
@@ -444,6 +511,11 @@ public sealed partial class ToyApp : Application, IDisposable
                 Console.WriteLine("Simulating GPU loss after idle.");
                 _presenter.NotifyDeviceLost();
                 return;
+            }
+            if (!_captured && Launch.Capture && CaptureBrowser is { } browser && _frames >= (Launch.Frames ?? 12))
+            {
+                _captured = true;
+                _ = browser(checked((int)_presenter.ViewportTexture.Value));
             }
             if (!_captured && CapturePath is { } path && (!VerifyLive || _verification == 4) && _frames >= (Launch.Frames ?? (VerifyEditor ? 181 : 12)))
             {
@@ -633,14 +705,16 @@ public sealed partial class ToyApp : Application, IDisposable
         ActionButton(Launch.Time is null ? "Pause" : "Play", button =>
         {
             _source.Paused = !_source.Paused;
+            SyncScrubber();
             button.Content = _source.Paused ? "Play" : "Pause";
         });
         ActionButton("Step", _ =>
         {
             _source.Step();
+            SyncScrubber();
             ((Button)actions.Children[0]).Content = "Play";
         });
-        ActionButton("Reset", _ => _source.Seek(0));
+        ActionButton("Reset", _ => { _source.Seek(0); SyncScrubber(); });
         ActionButton("1×", button =>
         {
             _source.Speed = _source.Speed >= 2 ? 0.25f : _source.Speed * 2;
@@ -652,10 +726,17 @@ public sealed partial class ToyApp : Application, IDisposable
             button.Content = $"{_presenter.ResolutionScale:P0}";
             _viewport.InvalidateVisual();
         });
-        var scrub = new Slider { Minimum = 0, Maximum = 120, Width = 100 };
-        AutomationProperties.SetName(scrub, "Seek time");
-        scrub.ValueChanged += (_, _) => _source.Seek(scrub.Value);
-        actions.Children.Add(scrub);
+        AutomationProperties.SetName(_scrub, "Seek time");
+        _clock.LayoutUpdated += (_, _) => UpdateClock();
+        _scrub.ValueChanged += (_, _) =>
+        {
+            if (!_settingClock)
+            {
+                _source.Seek(_scrub.Value);
+            }
+        };
+        actions.Children.Add(_scrub);
+        actions.Children.Add(_clock);
         ActionButton("Full", _ =>
         {
             if (_window is not null)
@@ -830,6 +911,7 @@ public sealed partial class ToyApp : Application, IDisposable
             Dismiss();
             _ = _edits.DisposeAsync().AsTask();
             _presenter.Dispose();
+            _clockFace?.Dispose();
             _source.Dispose();
             _device.Dispose();
             Console.WriteLine("GPU shutdown complete.");

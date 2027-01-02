@@ -74,6 +74,7 @@ public class CompilerTests
         var image = result.Entries.Single(static e => e.Name == "ImagePS");
         Assert.Contains("float2x2", image.Hlsl, StringComparison.Ordinal);
         Assert.Contains("mat2x2", image.Wgsl, StringComparison.Ordinal);
+        Assert.Contains("refract(p, vec2<f32>(0.0, 1.0), 0.7", image.Wgsl, StringComparison.Ordinal);
         Assert.Contains("dpdx", image.Wgsl, StringComparison.Ordinal);
         Assert.Contains("ddx", image.Hlsl, StringComparison.Ordinal);
     }

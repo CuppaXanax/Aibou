@@ -6,7 +6,7 @@ using Avalonia;
 
 [assembly: System.Runtime.Versioning.SupportedOSPlatform("windows10.0")]
 
-bool vulkan = args.Where(static arg => arg is not ("--verify-editor" or "--verify-live" or "--verify-recovery" or "--gallery") &&
+bool vulkan = args.Where(static arg => arg is not ("--verify-editor" or "--verify-live" or "--verify-recovery" or "--gallery" or "--small") &&
     !arg.StartsWith("--capture=", StringComparison.Ordinal) && !arg.StartsWith("--time=", StringComparison.Ordinal) &&
     !arg.StartsWith("--theme=", StringComparison.Ordinal) && !arg.StartsWith("--frames=", StringComparison.Ordinal) && !arg.StartsWith("--showcase=", StringComparison.Ordinal)).ToArray() switch
 {

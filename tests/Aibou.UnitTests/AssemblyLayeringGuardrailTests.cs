@@ -39,10 +39,15 @@ public sealed class AssemblyLayeringGuardrailTests
         Check(Path.Combine(toy, "Linux"), "Aibou.ShaderToy.Linux", false,
             "Aibou.ShaderToy", "Aibou.RHI.Vulkan", "Avalonia.X11", "Avalonia.FreeDesktop.AtSpi", "Avalonia.FreeDesktop",
             "HarfBuzzSharp.NativeAssets.Linux", "Microsoft.CodeAnalysis.CSharp.Features");
-        Check(Path.Combine(toy, "Web"), "Aibou.ShaderToy.Web", false,
-            "Aibou.ShaderToy", "Aibou.RHI.WebGpu", "Avalonia.Browser", "HarfBuzzSharp.NativeAssets.WebAssembly");
+        Check(Path.Combine(toy, "Bake"), "Aibou.ShaderToy.Bake", false, "Aibou.ShaderToy");
+        var web = Check(Path.Combine(toy, "Web"), "Aibou.ShaderToy.Web", false,
+            "Aibou.ShaderToy", "Aibou.ShaderToy.Bake", "Aibou.RHI.WebGpu", "Avalonia.Browser", "HarfBuzzSharp.NativeAssets.WebAssembly");
+        var bake = web.Descendants("ProjectReference").Single(item =>
+            item.Attribute("Include")!.Value.EndsWith("Aibou.ShaderToy.Bake.csproj", StringComparison.Ordinal));
+        Assert.Equal("false", bake.Attribute("ReferenceOutputAssembly")?.Value);
+        Assert.Equal("all", bake.Attribute("PrivateAssets")?.Value);
 
-        static void Check(string folder, string name, bool unstable, params string[] expected)
+        static XDocument Check(string folder, string name, bool unstable, params string[] expected)
         {
             string path = Path.Combine(folder, name + ".csproj");
             var project = XDocument.Load(path);
@@ -50,6 +55,7 @@ public sealed class AssemblyLayeringGuardrailTests
             references.UnionWith(project.Descendants("Reference").Select(item => item.Attribute("Include")!.Value));
             Assert.Equal(expected.Order(StringComparer.Ordinal), references.Order(StringComparer.Ordinal));
             Assert.Equal(unstable, project.Descendants("AvaloniaAccessUnstablePrivateApis").Any(item => item.Value == "true"));
+            return project;
         }
     }
 

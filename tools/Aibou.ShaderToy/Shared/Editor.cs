@@ -28,6 +28,7 @@ public sealed partial class ToyApp
     private void SourceView(int view)
     {
         _sourceView = view;
+        SelectView();
         _editor.IsVisible = view == 0;
         _generated.IsVisible = view != 0;
         if (view != 0)

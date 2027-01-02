@@ -1,0 +1,6 @@
+{
+  "Title": "Oracle",
+  "Description": "A glass casting die refracts a black billiard ball. Turn it to reveal the eight or the skull.",
+  "Tags": ["refraction", "dice", "glass", "skull"],
+  "SourceFile": "Oracle.cs"
+}

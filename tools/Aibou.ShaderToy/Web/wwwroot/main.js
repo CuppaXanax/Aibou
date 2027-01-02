@@ -1,10 +1,22 @@
-import { dotnet } from './_framework/dotnet.js';
 import * as gpu from './_content/Aibou.RHI.WebGpu/aibou-webgpu.js';
 import { state } from './_content/Aibou.RHI.WebGpu/state.js';
 
 const canvas = document.getElementById('aibou-canvas');
 performance.setResourceTimingBufferSize(1000);
+canvas.width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
+canvas.height = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
+const query = new URLSearchParams(location.search);
+const preview = !query.has('quarantined') && (!query.has('showcase') || query.get('showcase') === 'Aurora');
+const startup = preview ? fetch('./Aurora.json').then(response => response.json()) : null;
 await gpu.initWebGpu(canvas);
+let stopPreview;
+if (startup) {
+    try {
+        stopPreview = await showAurora(await startup);
+    } catch (error) {
+        console.warn('Startup preview unavailable', error);
+    }
+}
 state.gpuDevice.lost.then(info => {
     if (info.reason !== 'destroyed') {
         console.warn('WebGPU lost; recreating the browser runtime', info.message);
@@ -13,8 +25,10 @@ state.gpuDevice.lost.then(info => {
         location.replace(safe.href);
     }
 });
+const startWorker = () => new Worker(new URL('./compiler.js', import.meta.url), { type: 'module' });
+const { dotnet } = await import('./_framework/dotnet.js');
 const runtime = await dotnet.create();
-let worker;
+let worker = startWorker();
 runtime.setModuleImports('shaderToy', {
     validate: gpu.warmupPipelines,
     verify: () => new URLSearchParams(location.search).has('verify-live'),
@@ -27,7 +41,8 @@ runtime.setModuleImports('shaderToy', {
     },
     options() {
         const query = new URLSearchParams(location.search);
-        const args = ['theme', 'showcase', 'time'].filter(key => query.has(key)).map(key => `--${key}=${query.get(key)}`);
+        const args = ['theme', 'showcase', 'time', 'frames'].filter(key => query.has(key)).map(key => `--${key}=${query.get(key)}`);
+        if (query.has('capture')) args.push('--capture');
         if (query.has('gallery')) args.push('--gallery');
         return args;
     },
@@ -92,9 +107,12 @@ runtime.setModuleImports('shaderToy', {
         }
     },
     // The managed queue admits only one in-flight translation.
+    cancelDebounce() {
+        worker?.postMessage(null);
+    },
     compile(text) {
         return new Promise((resolve, reject) => {
-            worker ??= new Worker(new URL('./compiler.js', import.meta.url), { type: 'module' });
+            worker ??= startWorker();
             worker.onerror = event => {
                 worker.terminate();
                 worker = undefined;
@@ -111,7 +129,7 @@ runtime.setModuleImports('shaderToy', {
                                 ({ name, transferSize, encodedBodySize, decodedBodySize }));
                         console.info('Roslyn resources', JSON.stringify({ page, worker: data.downloads }));
                     }
-                    console.info(`Roslyn worker: ${data.milliseconds.toFixed(2)} ms`);
+                    if (!data.cancelled) console.info(`Roslyn worker: ${data.milliseconds.toFixed(2)} ms`);
                     resolve(data.result);
                 }
             };
@@ -123,6 +141,8 @@ runtime.setModuleImports('aibouWebGpu', {
     ...gpu,
     // Change the backing store at the RHI frame boundary, not during an in-flight DOM resize.
     configureSurface(id, width, height) {
+        stopPreview?.();
+        stopPreview = undefined;
         canvas.width = width;
         canvas.height = height;
         gpu.configureSurface(id, width, height);
@@ -130,3 +150,48 @@ runtime.setModuleImports('aibouWebGpu', {
 });
 console.info('WASM resources', JSON.stringify(runtime.getConfig().resources));
 await runtime.runMain();
+
+// Draw the generator's actual single-pass shader on the RHI device while the managed
+// runtime and fonts load. The first managed surface configuration takes ownership.
+async function showAurora(shader) {
+    const { gpuDevice: device, gpuContext: context, canvasFormat: format } = state;
+    function stage(entryPoint) {
+        const code = shader.Entries.find(entry => entry.Name === entryPoint).Wgsl;
+        return { entryPoint, module: device.createShaderModule({ code }) };
+    }
+    const pipeline = await device.createRenderPipelineAsync({
+        layout: 'auto', vertex: stage('MainVS'), fragment: { ...stage('ImagePS'), targets: [{ format }] }
+    });
+    const data = new Float32Array(20 + shader.Parameters.length * 4);
+    const { width, height } = canvas;
+    data.set([width, height]);
+    data.set([1 / width, 1 / height, width / height, 1], 16);
+    for (const parameter of shader.Parameters) data.set(parameter.Initial, parameter.ByteOffset / 4);
+    const buffer = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const group = device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer } }]
+    });
+    let next;
+    function draw(now) {
+        data[2] = query.has('time') ? Number(query.get('time')) : now / 1000;
+        device.queue.writeBuffer(buffer, 0, data);
+        const encoder = device.createCommandEncoder();
+        const pass = encoder.beginRenderPass({ colorAttachments: [{
+            view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store'
+        }] });
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, group);
+        pass.draw(3);
+        pass.end();
+        device.queue.submit([encoder.finish()]);
+        next = requestAnimationFrame(draw);
+    }
+    draw(performance.now());
+    await device.queue.onSubmittedWorkDone();
+    await new Promise(requestAnimationFrame);
+    console.info(`First Aurora GPU frame: ${performance.now().toFixed(1)} ms`);
+    return () => {
+        cancelAnimationFrame(next);
+        buffer.destroy();
+    };
+}

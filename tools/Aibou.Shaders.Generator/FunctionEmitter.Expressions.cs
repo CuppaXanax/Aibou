@@ -868,7 +868,7 @@ namespace Aibou.Shaders.Generator
             {
                 for (int i = 0; i < args.Length; i++)
                 {
-                    if (name == "Lerp" && i == 2)
+                    if (i == 2 && name is "Lerp" or "Refract")
                     {
                         continue;
                     }

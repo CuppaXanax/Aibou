@@ -1,0 +1,6 @@
+{
+  "Title": "Distance Lab",
+  "Description": "Three live signed-distance studies on graph paper: a smooth union, an engraved sword and a sloshing flask.",
+  "Tags": ["SDF", "morph", "sword", "potion"],
+  "SourceFile": "DistanceLab.cs"
+}

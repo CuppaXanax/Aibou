@@ -41,6 +41,8 @@ Image barriers may end a render pass, so Drawing.Gpu rebinds the destination and
 before sampling another drawing target. Swapchain changes synchronise with the device. A viewport-only
 resize replaces the texture without waiting; native backends defer resource release against frame fences.
 Canvas backing size changes at the RHI configure boundary, not asynchronously in a DOM observer.
+The playback clock is a small retained annotation between the viewport and the upper UI layer.
+Changing a text label every second would otherwise replay both UI recordings, including the editor.
 
 The adapter records isolated opacity groups and draws alpha masks with destination-in blending.
 Rounded, geometry and region clips use the same mask path. Inset and outer shadows use two separable
@@ -54,6 +56,16 @@ Its structured output includes the exact generator contract and per-entry artifa
 reference metadata for browser translation, and uses explicit portable asset IDs. The UI owns
 one replaceable pending edit and publishes only the newest revision, after all pipeline creation
 succeeds. Browser validation uses WebGPU's asynchronous pipeline warmup API.
+
+The Web build runs `Aibou.ShaderToy.Bake` on the host against the embedded gallery. It stores
+generator results keyed by exact source text, not filenames or document metadata. This avoids
+running Roslyn on the critical path for unchanged documents without authorizing stale output
+for edits. A separate Aurora artifact lets the app draw the generated fullscreen pass on the
+same WebGPU device and canvas while .NET starts. The managed surface takes over at its first
+configuration; no second device or renderer is needed. Quarantine suppresses this early pass.
+The local compiler worker warms up independently and remains the authority for new source. It
+also owns the browser debounce timer, so a busy UI paint cannot delay dispatch to Roslyn.
+
 Only the two desktop heads reference `Microsoft.CodeAnalysis.CSharp.Features`; they inject the
 workspace completion service. The browser uses semantic-model lookup with the same editor context.
 Feedback is double-buffered RGBA16F, separate from the RGBA8 preview. A paused parameter redraw

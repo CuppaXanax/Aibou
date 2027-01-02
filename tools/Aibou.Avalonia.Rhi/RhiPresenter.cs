@@ -26,7 +26,9 @@ public sealed class RhiPresenter : IDisposable
     private GpuDrawingTarget? _below;
     private GpuDrawingTarget? _above;
     private GpuDrawingImage? _live;
+    private DrawingDisplayList? _underlay;
     private DrawingDisplayList? _composition;
+    private DrawingDisplayList? _overlay;
     private bool _sampled;
     private bool _disposed;
     internal GpuDrawingDevice Drawing => _drawing ?? throw new InvalidOperationException("No GPU attached.");
@@ -148,7 +150,7 @@ public sealed class RhiPresenter : IDisposable
         Dispatcher.UIThread.VerifyAccess();
         if (IsLost || _device is not { } device || _drawing is not { } drawing || size.Width <= 0 || size.Height <= 0)
         {
-            _composition = null;
+            _underlay = _composition = null;
             return;
         }
         if (size != _size)
@@ -200,8 +202,32 @@ public sealed class RhiPresenter : IDisposable
         }
         _above ??= (GpuDrawingTarget)drawing.CreateTarget(size.Width, size.Height);
         drawing.DrawDisplayList(_above, above);
-        _composition = list.DrawImage(_above, screen, screen).Build();
+        _underlay = list.Build();
+        _composition = Compose();
         Present(device, drawing, _composition);
+    }
+
+    /// <summary>Replaces a small, live annotation in device pixels without recording the
+    /// Avalonia controls again. It sits below popups and other post-viewport controls.</summary>
+    public void SetOverlay(DrawingDisplayList? overlay)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        _overlay = overlay;
+        if (_underlay is not null)
+        {
+            _composition = Compose();
+        }
+    }
+
+    private DrawingDisplayList Compose()
+    {
+        var list = new DrawingDisplayListBuilder().DrawDisplayList(_underlay!);
+        if (_overlay is not null)
+        {
+            list.DrawDisplayList(_overlay);
+        }
+        var screen = new DrawingRect(0, 0, _size.Width, _size.Height);
+        return list.DrawImage(_above!, screen, screen).Build();
     }
 
     /// <summary>Advances the embedded texture without invalidating Avalonia's layout or painting its controls.</summary>
@@ -270,7 +296,7 @@ public sealed class RhiPresenter : IDisposable
 
     private void ReleaseTargets()
     {
-        _composition = null;
+        _underlay = _composition = null;
         foreach (var buffer in _buffers.Values)
         {
             buffer.Dispose();

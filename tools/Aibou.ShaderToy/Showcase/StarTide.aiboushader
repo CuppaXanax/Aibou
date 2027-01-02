@@ -1,0 +1,6 @@
+{
+  "Title": "Star Tide",
+  "Description": "A galaxy held in drops of magnetic ink. The swarm inhales, joins and scatters.",
+  "Tags": ["galaxy", "metaballs", "neon"],
+  "SourceFile": "StarTide.cs"
+}

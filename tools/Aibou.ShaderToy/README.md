@@ -26,11 +26,17 @@ and `[r,g,b,a]` for colours. Omitted values use the attribute defaults. An optio
 PNG (`Prism.png`) supplies the gallery thumbnail. Existing `Source` + `Values` documents still work.
 
 `Shared\Aurora.cs` is an embedded **editable document**, not a prebuilt GPU pipeline. After 180 ms
-without an edit the compiler translates the latest text with the same Roslyn-based translator used
+without an edit (90 ms in the browser) the compiler translates the latest text with the same Roslyn-based translator used
 by Aibou's generator. User C# is never emitted or executed. Desktop translation and native shader
 compilation run in the background. Browser translation runs locally in a dedicated module worker
 with a second .NET runtime. WebGPU asynchronously validates the candidate pipelines before swap.
 An unsuccessful edit leaves the last good shader running; the status line shows the first problem.
+
+The built-in studies are `StarTide`, `CloudPuzzle`, `Windwood`, `DistanceLab`, `RubyCuts`,
+`WitchEye`, `HitParade`, `PrismBox`, `LilyRain`, `PhaseBraid`, `MelonGlass`, `EmberRoll`
+and `Oracle`. Try dragging both endpoints of Phase Braid, or slow down Oracle to inspect the
+refracted markings. The gallery also includes Aurora, templates and nested documents. Use a
+forward slash inside WSL: `--showcase=Surprises/GlassHeart --frames=110`.
 
 ## Author a shader
 
@@ -90,6 +96,9 @@ static Float4 Image(Float2 uv)
   A dot marks unsaved edits. Ctrl+G searches the gallery. Ctrl+Shift+P searches commands and
   recent desktop files. Escape dismisses an overlay. Launch with `--gallery` or `?gallery` to
   open the gallery immediately.
+- On narrow windows the editor wraps long lines, parameter groups wrap as units and less-used
+  toolbar actions move to **Commands**. The active tab and selected source language use the
+  accent colour. The clock beside the scrubber displays elapsed simulation minutes and seconds.
 - Ctrl+Space or `.` requests completion. Desktop uses Roslyn Features 4.14; the browser uses
   semantic lookup. Hover identifiers for signatures, click problems to select their source,
   use the gutter to fold, and Ctrl+F / Ctrl+H to find / replace. HLSL and WGSL show the last
@@ -140,6 +149,11 @@ python -m http.server 8080 --bind 127.0.0.1 --directory artifacts\ShaderToy\Web\
 ```
 
 Open `http://127.0.0.1:8080` in a WebGPU-enabled browser. Click the editor, type, undo and resize.
+During a normal cold start, the WebGPU canvas runs Aurora directly from generated WGSL while
+the IDE loads. This is a live rendering, not a screenshot. `Bake` translates embedded documents
+at build time; an exact source match can skip Roslyn, including on undo. Changed text goes to the
+local worker. `First Aurora GPU frame` measures the startup rendering, **not** IDE readiness;
+`Edit to present` is logged separately by the managed viewport.
 Use `http://127.0.0.1:8080/?verify-live` for the edit and feedback check. This skips session autosave.
 The browser console lists the WASM resources and loaded managed assemblies. The native libraries
 are statically linked: inspect `emcc-link.rsp` and `pinvoke-table.h` under
@@ -155,8 +169,11 @@ notification; it does not remove the physical adapter. Add `--capture=path.png` 
 entire window to an offscreen texture and exit. Add `--showcase=Orbit` to capture only that shader's
 viewport. Use `--time=3.5` to start paused at that time (not a replay of prior simulation frames),
 `--frames=600` to let a simulation run that many frames before capture,
-and `--theme=light` or `--theme=dark` for the shell. In the browser use
-`?showcase=Orbit&time=3.5&theme=light` and **PNG**. A readback only occurs on capture or verification.
+and `--theme=light` or `--theme=dark` for the shell. Desktop `--small` requests 750 × 480 DIPs.
+In the browser use `?showcase=Orbit&time=3.5&theme=light` and **PNG**, or append `&capture`
+to download automatically. Use `?showcase=Surprises/InkWeather&frames=110&capture` for feedback;
+do not combine a paused `time` with a request to develop history. A pixel readback only occurs
+on capture or verification.
 
 `Edit to present` ends at submission/presentation. `Edit to GPU readback` includes the debounce,
 compilation, pipeline creation and an explicit pixel check (full texture transfer on desktop,
@@ -170,9 +187,15 @@ the logs **and** published files for Skia. Use fresh output folders to avoid lef
 ```powershell
 Get-ChildItem artifacts\ShaderToy -Recurse -Filter '*Skia*'
 dotnet test tests\Aibou.ShaderToy.Tests
+dotnet test tests\Aibou.ShaderToy.Tests --filter 'FullyQualifiedName~ShowcaseTests'
+dotnet test tests\Aibou.UnitTests --filter 'FullyQualifiedName~DrawingGeometryTests'
 dotnet test tests\Aibou.IntegrationTests --filter 'FullyQualifiedName~DrawingGpuE2ETests'
 dotnet test tests\Aibou.UnitTests --filter 'FullyQualifiedName~AssemblyLayeringGuardrailTests'
 ```
+
+`ShowcaseTests` discovers every embedded document, requires translation and renders a small
+offscreen image with Vulkan validation enabled. It checks for brightness variation after stepping
+feedback and needs a Vulkan runtime and SPIR-V DXC for the rendering portion.
 
 ### Reproduce the Milestone 2 review
 

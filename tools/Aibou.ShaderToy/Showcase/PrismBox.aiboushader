@@ -1,0 +1,6 @@
+{
+  "Title": "Prism Box",
+  "Description": "Turn a translucent hologram to see its question marks, inset dots and rainbow seams.",
+  "Tags": ["holographic", "cube", "iridescence"],
+  "SourceFile": "PrismBox.cs"
+}

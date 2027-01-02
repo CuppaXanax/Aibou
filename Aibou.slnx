@@ -32,6 +32,7 @@
     <Project Path="tools/Aibou.Avalonia.Rhi/Aibou.Avalonia.Rhi.csproj" />
     <Project Path="tools/Aibou.ShaderToy/Compiler/Aibou.ShaderToy.Compiler.csproj" />
     <Project Path="tools/Aibou.ShaderToy/Shared/Aibou.ShaderToy.csproj" />
+    <Project Path="tools/Aibou.ShaderToy/Bake/Aibou.ShaderToy.Bake.csproj" />
     <Project Path="tools/Aibou.ShaderToy/Windows/Aibou.ShaderToy.Windows.csproj" />
     <Project Path="tools/Aibou.ShaderToy/Linux/Aibou.ShaderToy.Linux.csproj" />
     <Project Path="tools/Aibou.ShaderToy/Web/Aibou.ShaderToy.Web.csproj" />

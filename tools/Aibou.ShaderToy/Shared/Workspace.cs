@@ -9,7 +9,7 @@ internal sealed record GalleryItem(string Name, ShaderDocument Document, string?
 {
     private static readonly System.Reflection.Assembly Assets = typeof(GalleryItem).Assembly;
     public Stream? OpenThumbnail() => Thumbnail is null ? null : Assets.GetManifestResourceStream(Thumbnail);
-    public static List<GalleryItem> Load()
+    public static List<GalleryItem> Load(bool strict = false)
     {
         static string Read(string name)
         {
@@ -38,7 +38,7 @@ internal sealed record GalleryItem(string Name, ShaderDocument Document, string?
                 items.Add(new(name, document with { Title = document.Title ?? name[(name.LastIndexOf('\\') + 1)..] },
                     resource[..^12] + ".png"));
             }
-            catch (Exception error) when (error is InvalidDataException or JsonException)
+            catch (Exception error) when (!strict && error is InvalidDataException or JsonException)
             {
                 Console.Error.WriteLine($"{resource}: {error.Message}");
             }
@@ -96,7 +96,8 @@ internal sealed record Workspace(SavedTab[] Tabs, int Active, string[] Recent, b
 [JsonSerializable(typeof(Workspace))]
 internal partial class WorkspaceJson : JsonSerializerContext;
 
-public sealed record LaunchOptions(string? Showcase, double? Time, bool? Light, bool Gallery = false, int? Frames = null)
+public sealed record LaunchOptions(string? Showcase, double? Time, bool? Light, bool Gallery = false, int? Frames = null,
+    bool Capture = false, bool Small = false)
 {
     public static LaunchOptions Parse(string[] args)
     {
@@ -114,6 +115,6 @@ public sealed record LaunchOptions(string? Showcase, double? Time, bool? Light, 
         return new(Option("--showcase="), time, Option("--theme=") switch
         {
             "light" => true, "dark" => false, null => null, _ => throw new ArgumentException("Use --theme=dark or --theme=light.")
-        }, args.Contains("--gallery"), frames);
+        }, args.Contains("--gallery"), frames, args.Contains("--capture"), args.Contains("--small"));
     }
 }

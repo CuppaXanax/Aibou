@@ -28,6 +28,7 @@ public sealed partial class ToyApp
     private readonly Grid _root = new() { RowDefinitions = new("52,40,*,5,72,32"), ColumnDefinitions = new("47*,5,53*") };
     private readonly Panel _shell = new();
     private readonly StackPanel _tabs = Row();
+    private readonly List<Button> _views = [];
     private readonly StackPanel _problems = new();
     private readonly List<Tab> _documents = [];
     private readonly List<string> _recent = [];
@@ -62,6 +63,15 @@ public sealed partial class ToyApp
         AutomationProperties.SetName(button, name);
         button.Click += (_, _) => click(button);
         return button;
+    }
+
+    private void SelectView()
+    {
+        for (int i = 0; i < _views.Count; i++)
+        {
+            _views[i].Background = _sourceView == i ? Accent : Surface;
+            _views[i].Foreground = _sourceView == i ? Surface : Ink;
+        }
     }
 
     private void Place(Control control, int row, int column = 0, int span = 3)
@@ -121,6 +131,10 @@ public sealed partial class ToyApp
             if (visible)
             {
                 var button = Tool(name, _ => action());
+                if (name is "C#" or "HLSL" or "WGSL")
+                {
+                    _views.Add(button);
+                }
                 ToolTip.SetTip(button, label);
                 header.Children.Add(button);
             }
@@ -159,9 +173,14 @@ public sealed partial class ToyApp
         {
             _commands.Add(("Viewport: " + button.Content, () => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent))));
         }
-        Place(Horizontal(header), 0);
-        Place(Horizontal(_tabs), 1, 0, 1);
-        Place(Horizontal(playback), 1, 2, 1);
+        Place(header, 0);
+        var strip = new DockPanel();
+        _tabs.Margin = new Thickness(14, 0, 8, 0);
+        playback.Margin = new Thickness(4, 0, 14, 0);
+        DockPanel.SetDock(playback, Dock.Right);
+        strip.Children.Add(playback);
+        strip.Children.Add(Horizontal(_tabs));
+        Place(strip, 1);
         var code = new Grid { RowDefinitions = new("*,Auto") };
         _generated = new() { IsReadOnly = true, IsVisible = false, ShowLineNumbers = true,
             FontFamily = _editor.FontFamily, FontSize = 13, Padding = new Thickness(8, 12) };
@@ -183,7 +202,7 @@ public sealed partial class ToyApp
         Place(_points, 2, 2, 1);
         Place(_chart, 2, 2, 1);
         inspector.Children.Add(caption);
-        inspector.Children.Add(Horizontal(_parameters));
+        inspector.Children.Add(new ScrollViewer { Content = _parameters, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         Place(inspector, 4);
         _status.Margin = new Thickness(14, 0);
         _status.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -203,7 +222,27 @@ public sealed partial class ToyApp
             }
         }, RoutingStrategies.Tunnel);
         _autosave.Tick += (_, _) => SaveWorkspace();
-        _root.SizeChanged += (_, _) => ScheduleSave();
+        _root.SizeChanged += (_, _) =>
+        {
+            double width = _root.Bounds.Width;
+            bool compact = width < 1040;
+            brand.IsVisible = !compact;
+            caption.IsVisible = !compact;
+            _editor.WordWrap = _generated.WordWrap = compact;
+            foreach (var button in header.Children.OfType<Button>())
+            {
+                button.IsVisible = width >= 850 || (button.Content is not "Save as" &&
+                    button.Content?.ToString()?.EndsWith("Switch", StringComparison.Ordinal) != true);
+                button.Padding = compact ? new Thickness(6, 4) : new Thickness(9, 5);
+            }
+            foreach (var button in playback.Children.OfType<Button>())
+            {
+                button.IsVisible = width >= 850 || button.Content is not ("Stats" or "Image" or "Full");
+                button.Padding = compact ? new Thickness(5, 4) : new Thickness(9, 5);
+            }
+            _root.RowDefinitions[4].MaxHeight = Math.Max(54, _root.Bounds.Height - 300);
+            ScheduleSave();
+        };
         vertical.DragCompleted += (_, _) => ScheduleSave();
         horizontal.DragCompleted += (_, _) => ScheduleSave();
         Activate(_documents[state?.Active ?? 0], initial: true);
@@ -216,6 +255,7 @@ public sealed partial class ToyApp
             inspector.Background = _editor.Background = _generated.Background = Surface;
             _editor.Foreground = _generated.Foreground = Ink;
             _status.Foreground = caption.Foreground = brand.Foreground = Accent;
+            _displaySecond = -1;
             foreach (var button in header.Children.OfType<Button>())
             {
                 bool primary = button.Content is "Gallery";
@@ -228,6 +268,7 @@ public sealed partial class ToyApp
                 button.Foreground = Ink;
             }
             _editor.TextArea.TextView.Redraw();
+            SelectView();
             RefreshTabs();
         }
     }
@@ -297,8 +338,9 @@ public sealed partial class ToyApp
         foreach (var tab in _documents)
         {
             var button = Tool(tab.State.Name + (tab.State.Dirty ? "  •" : ""), _ => Activate(tab));
-            button.Background = tab == _active ? Surface : Brushes.Transparent;
-            button.Foreground = tab == _active ? Accent : Ink;
+            button.Background = tab == _active ? Accent : Brushes.Transparent;
+            button.Foreground = tab == _active ? Surface : Ink;
+            button.MaxWidth = 180;
             _tabs.Children.Add(button);
             if (tab == _active)
             {
@@ -477,12 +519,22 @@ public sealed partial class ToyApp
     private void Palette(bool gallery)
     {
         var panel = new DockPanel();
-        var search = new TextBox { PlaceholderText = gallery ? "Search gallery by name, description or tag" : "Commands and recent files" };
+        var search = new TextBox { PlaceholderText = gallery ? "Search gallery by name, description or tag" : "Commands and recent files",
+            Background = Surface, Foreground = Ink, BorderBrush = Accent, CaretBrush = Accent, CornerRadius = new CornerRadius(6) };
+        foreach (string state in new[] { "", "Focused", "PointerOver" })
+        {
+            search.Resources["TextControlBackground" + state] = Surface;
+            search.Resources["TextControlForeground" + state] = Ink;
+            search.Resources["TextControlBorderBrush" + state] = Accent;
+            search.Resources["TextControlPlaceholderForeground" + state] = Ink;
+        }
         AutomationProperties.SetName(search, gallery ? "Search gallery" : "Search commands");
         DockPanel.SetDock(search, Dock.Top);
         panel.Children.Add(search);
-        var results = new StackPanel { Spacing = 4, Margin = new Thickness(0, 8, 0, 0) };
-        panel.Children.Add(new ScrollViewer { Content = results, MaxHeight = 430 });
+        Panel results = gallery ? new WrapPanel() : new StackPanel { Spacing = 4 };
+        results.Margin = new Thickness(0, 8, 0, 0);
+        panel.Children.Add(new ScrollViewer { Content = results, MaxHeight = gallery ? 530 : 430,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         var choices = new List<(string Search, Button Button, Action Run)>();
         void Add(string name, Action run, GalleryItem? item = null)
         {
@@ -495,15 +547,24 @@ public sealed partial class ToyApp
             button.HorizontalAlignment = HorizontalAlignment.Stretch;
             if (item is not null)
             {
-                var line = Row();
+                button.Padding = new Thickness(8);
+                button.Margin = new Thickness(4);
+                button.Width = 204;
+                button.Height = 194;
+                button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                button.Background = Brush.Parse(_light ? "#ECF2F8" : "#222D40");
+                button.Foreground = Ink;
+                var line = new StackPanel { Spacing = 4 };
                 using var stream = item.OpenThumbnail();
                 if (stream is not null)
                 {
                     var bitmap = new Bitmap(stream);
                     _thumbnails.Add(bitmap);
-                    line.Children.Add(new Image { Width = 96, Height = 60, Source = bitmap, Stretch = Stretch.UniformToFill });
+                    line.Children.Add(new Image { Height = 106, Source = bitmap, Stretch = Stretch.UniformToFill });
                 }
-                line.Children.Add(new TextBlock { Text = name, Margin = new Thickness(10, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 416 });
+                line.Children.Add(new TextBlock { Text = item.Document.Title, FontWeight = FontWeight.Bold, Foreground = Accent });
+                line.Children.Add(new TextBlock { Text = item.Document.Description, FontSize = 11, TextWrapping = TextWrapping.Wrap,
+                    MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis });
                 button.Content = line;
             }
             choices.Add((name, button, Execute));
@@ -512,6 +573,7 @@ public sealed partial class ToyApp
         Overlay(panel);
         if (gallery)
         {
+            _overlay!.MaxWidth = 900;
             foreach (var entry in _gallery)
             {
                 var doc = entry.Document;

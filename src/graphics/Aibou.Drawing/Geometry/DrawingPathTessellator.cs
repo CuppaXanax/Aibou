@@ -173,6 +173,12 @@ public static class DrawingPathTessellator
         }
 
         ReadOnlySpan<Vector2> points = path.Points.Span;
+        // Explicit LineTo(start) is equivalent to implicit closure for fills. A duplicate
+        // vertex otherwise lies on both adjacent ears and prevents either being clipped.
+        while (points.Length > 1 && points[^1] == points[0])
+        {
+            points = points[..^1];
+        }
         if (points.Length < 3)
         {
             return false;

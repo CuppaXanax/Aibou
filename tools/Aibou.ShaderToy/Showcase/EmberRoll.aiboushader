@@ -1,0 +1,6 @@
+{
+  "Title": "Ember Roll",
+  "Description": "Five spinning polyhedra with white-hot numerals, beveled seams and molten cores.",
+  "Tags": ["dice", "fire", "polyhedra"],
+  "SourceFile": "EmberRoll.cs"
+}

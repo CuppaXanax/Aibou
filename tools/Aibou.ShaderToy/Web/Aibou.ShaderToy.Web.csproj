@@ -7,8 +7,12 @@
     <WasmBuildNative>true</WasmBuildNative>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <BrowserHost>$(NuGetPackageRoot)avalonia.browser\12.2.2</BrowserHost>
+    <BakeDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '..', 'Bake', 'bin', '$(Configuration)', 'net11.0'))</BakeDir>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Bake\Aibou.ShaderToy.Bake.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)Gallery.bin" LogicalName="Gallery.bin" />
+    <Content Include="$(IntermediateOutputPath)Aurora.json" Link="wwwroot\Aurora.json" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="..\Shared\Aibou.ShaderToy.csproj" />
     <ProjectReference Include="..\..\..\src\graphics\Aibou.Rhi.WebGpu\Aibou.RHI.WebGpu.csproj" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="[14.2.1.200]" />
@@ -16,5 +20,11 @@
     <Content Include="..\..\..\THIRD-PARTY-NOTICES.md" Link="wwwroot\THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" />
     <Reference Include="Avalonia.Browser" HintPath="$(BrowserHost)\lib\net11.0-browser1.0\Avalonia.Browser.dll" />
   </ItemGroup>
+  <Target Name="BakeGallery" BeforeTargets="ResolveProjectStaticWebAssets" DependsOnTargets="ResolveProjectReferences"
+          Inputs="$(BakeDir)Aibou.ShaderToy.Bake.dll;$(BakeDir)Aibou.ShaderToy.dll;$(BakeDir)Aibou.ShaderToy.Compiler.dll;$(BakeDir)Aibou.Shaders.Generator.dll;$(BakeDir)Aibou.Shaders.dll"
+          Outputs="$(IntermediateOutputPath)Gallery.bin;$(IntermediateOutputPath)Aurora.json">
+    <Exec Command="dotnet &quot;$(BakeDir)Aibou.ShaderToy.Bake.dll&quot; &quot;$(IntermediateOutputPath)Gallery.bin.new&quot; &quot;$(IntermediateOutputPath)Aurora.json&quot;" />
+    <Move SourceFiles="$(IntermediateOutputPath)Gallery.bin.new" DestinationFiles="$(IntermediateOutputPath)Gallery.bin" />
+  </Target>
   <Import Project="$(BrowserHost)\build\Avalonia.Browser.targets" Condition="Exists('$(BrowserHost)\build\Avalonia.Browser.targets')" />
 </Project>
